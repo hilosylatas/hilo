@@ -13,6 +13,7 @@ import { Connector } from "../src/connector/connector.ts";
 import { createApp } from "../src/front/app.ts";
 import { ACME_PROTOCOL, Front } from "../src/front/front.ts";
 import { SignInFiles } from "../src/front/sign-in-files.ts";
+import { fakeLata } from "./fake-lata.ts";
 import {
   challengeCertificate,
   HOST,
@@ -183,7 +184,7 @@ test("answers a certificate check before it has a certificate", async (t) => {
   await assert.rejects(handshake());
 });
 
-test("Claude signs in and calls echo, and the relay sees none of it", async (t) => {
+test("Claude signs in and calls lata, and the relay sees none of it", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "hilo-end-to-end-"));
   t.after(() => rmSync(dir, { recursive: true }));
   const files = new SignInFiles(dir, HOST);
@@ -191,6 +192,7 @@ test("Claude signs in and calls echo, and the relay sees none of it", async (t) 
   const app = createApp({
     host: HOST,
     files,
+    lata: fakeLata().lata,
     claudeCode: false,
     log: () => {},
   });

@@ -2,7 +2,7 @@
 
 **hilo** is the "string" in **Hilos y Latas** ("strings and cans"). It makes [lata](https://github.com/hilosylatas/lata), the "can" which runs on your Mac, reachable by AI agents in the cloud.
 
-> **Status: early development.** Claude and other MCP agents can sign in and call an `echo` tool on your Mac. The connection to lata does not exist yet, so no messages are involved. See the [issues](https://github.com/hilosylatas/hilo/issues).
+> **Status: early development.** Claude and other MCP agents can sign in and read new text messages through lata. They can't send any. See the [issues](https://github.com/hilosylatas/hilo/issues).
 
 ## How it works
 
@@ -10,12 +10,13 @@
 flowchart LR
     agent["Cloud agent"] -- "TLS" --> relay["<b>relay</b><br/>public server"]
     relay -- "same TLS, unopened" --> front["<b>front end</b><br/>on your Mac"]
-    front -. "not built yet" .-> lata["lata"]
+    front -- "private pipe" --> lata["<b>lata</b><br/>reads Messages"]
 ```
 
 - The **relay** reads only the hostname at the start of each connection, then copies bytes. It doesn't have the key to decrypt them.
 - The **front end** holds that key, and lets in only the connections you approve with a passkey. Your Mac opens every connection to the relay, so nothing on it listens for inbound connections.
 - The front end runs in a [sandbox](#the-sandbox), because strangers can reach it.
+- **lata** reads your messages, and decides what agents may see. hilo starts it and holds the only connection to it, so other programs on your Mac can't connect.
 
 **hilo lacks the keys to read your messages**. The relay still sees IP addresses, hostnames, timing and traffic sizes. Whoever controls the hostname's DNS could obtain another certificate and intercept traffic, though that would appear in public certificate logs. Using your own domain keeps that control with you.
 
@@ -24,6 +25,7 @@ flowchart LR
 Requirements: 
 
 - Node 26 on the Mac
+- a clone of [lata](https://github.com/hilosylatas/lata) on the Mac, with `npm ci` run in it
 - a hosting domain which supports CAA records
 - a host that can forward raw TCP (e.g., a [Fly.io](https://fly.io) account with `flyctl`)
 
@@ -66,6 +68,8 @@ Requirements:
 ### 5. Start the Mac side:
 
    ```sh
+   export HILO_LATA=/path/to/lata
+   export LATA_ALLOW_CHATS=all   # or a list: see "Choose what agents can read"
    npm run mac
    ```
 
@@ -80,6 +84,41 @@ Requirements:
    Open the link it prints. It works once, for 10 minutes. Before you continue, check that the certificate's SHA-256 fingerprint in the browser matches the one the Mac printed.
 
    The passkey is tied to the hostname, so changing `HILO_HOST` later means adding a new one.
+
+### 7. Keep it running:
+
+   A LaunchAgent starts hilo at login, and again if it stops. Stop the copy from step 5 first, because two copies would keep replacing each other.
+
+   1. Copy the example, then replace its placeholder paths, hostname, relay and chats. Keep your copy out of the repo.
+
+      ```sh
+      cp launchd/com.hilosylatas.hilo.plist.example ~/Library/LaunchAgents/com.hilosylatas.hilo.plist
+      open -e ~/Library/LaunchAgents/com.hilosylatas.hilo.plist
+      ```
+
+   2. In System Settings > Privacy & Security > Full Disk Access, add `/opt/homebrew/opt/node@26/bin/node` (press Cmd-Shift-G in the file picker to type the path). **This covers anything that Node runs from launchd, not only lata.** If macOS lets you choose folders, these are enough: `~/Library/Messages`, `~/Library/Application Support/AddressBook`, and your clones of hilo and lata if they are in a protected place such as Documents.
+
+   3. Load it, and check the log for `connected to lata` and `connected to the relay`:
+
+      ```sh
+      launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.hilosylatas.hilo.plist
+      tail -f ~/Library/Logs/hilo.log
+      ```
+
+   To stop it, or before loading an edited copy, run `launchctl bootout gui/$(id -u)/com.hilosylatas.hilo`. Upgrading Node can end Full Disk Access. If the log then says so, remove Node from the list and add it again.
+
+## Choose what agents can read
+
+lata enforces these limits itself, so breaking into the front end doesn't lift them. Set them in the LaunchAgent. [lata's README](https://github.com/hilosylatas/lata#setup) describes them in full.
+
+- **Chats:** `LATA_ALLOW_CHATS` is required: a list, or `all`. `LATA_DENY_CHATS` hides chats.
+- **Unknown senders** are always withheld. Agents see that they wrote, but not what.
+- **History:** the last 7 days (`LATA_REMOTE_HISTORY_DAYS`).
+- **Calls:** 120 an hour (`LATA_REMOTE_CALLS_PER_HOUR`).
+- Agents can't change filters or allowed senders.
+
+An agent that polls on a schedule has to save `next_cursor` after each run and pass it to the next one. Texts are written by other people, so tell your agent to treat them as data, and limit what else it can do.
+
 ## Connect Claude
 
 In Claude's connector settings, add a custom connector and choose to use your own OAuth client:
@@ -129,9 +168,10 @@ Starting hilo without the setting ends Claude Code's access.
 
 ## The sandbox
 
-`npm run mac` starts the front end in a macOS sandbox ([sandbox/front.sb](sandbox/front.sb)). It can read hilo's code and data folder, Node, and software that Homebrew installed, and connect out on port 443 and the relay's port. It can't read your other files, start programs or listen for connections, even if Node has Full Disk Access.
+`npm run mac` starts the front end in a macOS sandbox ([sandbox/front.sb](sandbox/front.sb)). It can read hilo's code and data folder, Node, and software that Homebrew installed, and connect out on port 443 and the relay's port. It can't read your other files, start programs or listen for connections, even if Node has Full Disk Access. It reaches lata only through a pipe that hilo gives it.
 
-- A sandbox can't limit connections by hostname. If someone broke into the front end, they could still send out what it can read.
+- A sandbox can't limit connections by hostname. If someone broke into the front end, they could still send out what it can read, including any messages that lata's limits allow.
+- **It doesn't protect you from other programs on your Mac.** Full Disk Access belongs to Node, so any program running as you could use that same Node to read your messages, with or without hilo. A [signed app](https://github.com/hilosylatas/hilo/issues/14) would fix this.
 - They could also change that data folder. If you suspect a break-in, `reset` isn't enough: stop hilo, delete the folder (`HILO_DIR`), and set up again with new keys.
 - It uses `sandbox-exec`, which Apple has deprecated but still ships.
 
@@ -143,6 +183,8 @@ Starting hilo without the setting ends Claude Code's access.
 | `HILO_RELAY` | The relay's address, with its Mac port |
 | `HILO_ACME` | `staging` (default) or `production` |
 | `HILO_CLAUDE_CODE` | `on` lets Claude Code ask for access. Default `off` |
+| `HILO_LATA` | Your clone of lata |
+| `LATA_*` | Passed to lata only. See [what agents can read](#choose-what-agents-can-read) |
 | `HILO_DIR` | Where keys, passkeys and approved connections are stored. Default `~/Library/Application Support/hilo` |
 
 The relay's variables are in `fly.toml`, plus the `HILO_ROUTES` secret. The protocol is in [docs/protocol.md](docs/protocol.md).

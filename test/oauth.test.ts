@@ -36,7 +36,7 @@ const refresh = (send: Send, secret: string, token: string) =>
     client_secret: secret,
   });
 
-test("signs in with a passkey and calls echo", async (t) => {
+test("signs in with a passkey and calls a tool", async (t) => {
   const { send, files, secret, logs } = await startApp(t);
   const passkey = await enroll(send, files);
   const { verifier, query } = newRequest();

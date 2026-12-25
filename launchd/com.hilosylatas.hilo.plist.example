@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- See the README. launchd needs full paths: it doesn't expand ~ or variables. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.hilosylatas.hilo</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/opt/node@26/bin/node</string>
+    <!-- Keeps other programs from opening a debugger in this one. -->
+    <string>--disable-sigusr1</string>
+    <string>/path/to/hilo/src/mac/start.ts</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HILO_HOST</key>
+    <string>mac.example.com</string>
+    <key>HILO_RELAY</key>
+    <string>YOUR-APP.fly.dev:8443</string>
+    <key>HILO_ACME</key>
+    <string>production</string>
+    <key>HILO_LATA</key>
+    <string>/path/to/lata</string>
+    <!-- Chats that agents can read, separated by commas, or: all -->
+    <key>LATA_ALLOW_CHATS</key>
+    <string>+15550100001,someone@example.com</string>
+  </dict>
+  <!-- Starts at login, and again if it stops. -->
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <key>StandardOutPath</key>
+  <string>/Users/you/Library/Logs/hilo.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/you/Library/Logs/hilo.log</string>
+</dict>
+</plist>

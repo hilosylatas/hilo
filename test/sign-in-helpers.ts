@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { createApp } from "../src/front/app.ts";
 import { SignInFiles } from "../src/front/sign-in-files.ts";
+import { fakeLata } from "./fake-lata.ts";
 import { HOST, listen } from "./helpers.ts";
 import { virtualPasskey } from "./virtual-passkey.ts";
 
@@ -35,6 +36,7 @@ export async function startApp(t: TestContext, { claudeCode = false } = {}) {
   const files = new SignInFiles(dir, HOST, now);
   const secret = files.createClientSecret();
   const logs: string[] = [];
+  const { lata, seen } = fakeLata();
   let port = 0;
   const run = async (options: {
     claudeCode: boolean;
@@ -42,7 +44,7 @@ export async function startApp(t: TestContext, { claudeCode = false } = {}) {
   }): Promise<Send> => {
     const log = (message: string) => logs.push(message);
     const server = createServer(
-      createApp({ host: HOST, files, log, now, ...options }),
+      createApp({ host: HOST, files, lata, log, now, ...options }),
     );
     t.after(() => {
       server.closeAllConnections();
@@ -81,7 +83,7 @@ export async function startApp(t: TestContext, { claudeCode = false } = {}) {
       });
   };
   const send = await run({ claudeCode });
-  return { dir, files, clock, secret, logs, run, send, port };
+  return { dir, files, clock, secret, logs, seen, run, send, port };
 }
 
 export const postJson = (send: Send, path: string, body: object) =>
