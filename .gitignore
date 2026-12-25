@@ -1,0 +1,7 @@
+node_modules/
+*.log
+.env
+.DS_Store
+# Never commit keys or certificates
+*.pem
+*.key

@@ -1,0 +1,29 @@
+{
+  "name": "hilo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Encrypted relay and sign-in that make lata reachable from the cloud",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "relay": "node src/relay/main.ts",
+    "mac": "node src/mac/main.ts",
+    "setup": "node src/mac/setup.ts",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write ."
+  },
+  "dependencies": {
+    "acme-client": "^5.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}

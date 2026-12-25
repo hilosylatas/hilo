@@ -1,0 +1,56 @@
+import { isIP } from "node:net";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { z } from "zod";
+import { isHostname } from "../relay/client-hello.ts";
+
+// TLS names a server by hostname, so an IP address can't work for either.
+const hostname = z
+  .string()
+  .toLowerCase()
+  .refine((name) => isHostname(name) && !isIP(name), "must be a hostname");
+
+const relayAddress = z
+  .string()
+  .regex(/^[^:]+(:\d{1,5})?$/, "must be a hostname, or hostname:port")
+  .transform((value) => {
+    const [host, port = "8443"] = value.split(":");
+    return { host, port: Number(port) };
+  })
+  .pipe(z.object({ host: hostname, port: z.number().min(1).max(65535) }));
+
+const schema = z.object({
+  HILO_HOST: hostname,
+  HILO_RELAY: relayAddress,
+  HILO_ACME: z.enum(["staging", "production"]).default("staging"),
+  HILO_DIR: z
+    .string()
+    .default(join(homedir(), "Library", "Application Support", "hilo")),
+});
+
+/** For the programs: explains a mistake without a stack trace. */
+export function loadConfigOrExit() {
+  try {
+    return loadConfig();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  }
+}
+
+export function loadConfig(env = process.env) {
+  const result = schema.safeParse(env);
+  if (!result.success) {
+    throw new Error(`Invalid settings:\n${z.prettifyError(result.error)}`);
+  }
+  const parsed = result.data;
+  const dir = parsed.HILO_DIR;
+  return {
+    host: parsed.HILO_HOST,
+    relay: parsed.HILO_RELAY,
+    environment: parsed.HILO_ACME,
+    dir,
+    keyPath: join(dir, "relay-key"),
+    certificatePath: join(dir, parsed.HILO_ACME, `${parsed.HILO_HOST}.json`),
+  };
+}
