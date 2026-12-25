@@ -2,6 +2,8 @@
 app = "hilo-relay"
 primary_region = "iad"
 kill_signal = "SIGTERM"
+# Room for a burst of stalled connections.
+swap_size_mb = 256
 
 [env]
   HILO_PUBLIC_PORT = "8443"

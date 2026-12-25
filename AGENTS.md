@@ -7,7 +7,7 @@ Standing rules for any coding agent working in this repo. Read `docs/protocol.md
 `hilo` makes [lata](https://github.com/hilosylatas/lata) reachable from the cloud. It has two halves that run in different places:
 
 - **Relay** (`src/relay/`): a public server that forwards encrypted connections by hostname.
-- **Mac side** (`src/mac/`, `src/connector/`, `src/front/`): dials out to the relay, and ends TLS on the Mac.
+- **Mac side** (`src/mac/`, `src/connector/`, `src/front/`): dials out to the relay, ends TLS on the Mac, and signs the user in. It runs in the sandbox in `sandbox/front.sb`.
 
 `src/wire/` is the protocol they share.
 
@@ -30,6 +30,7 @@ Standing rules for any coding agent working in this repo. Read `docs/protocol.md
 
 - Install: `npm ci`
 - Test: `npm test`
+- Run the Mac side in its sandbox: `npm run mac`
 - Typecheck: `npm run typecheck`
 - Lint and check formatting: `npm run lint` (fix with `npm run format`)
 

@@ -1,0 +1,43 @@
+; The front end's sandbox. Anything not listed here is refused.
+; src/mac/sandbox.ts supplies the parameters.
+(version 1)
+(deny default)
+(import "system.sb")
+
+; Node itself, with the libraries it needs when Homebrew installed it.
+(allow process-exec (literal (param "NODE")))
+(allow file-read*
+  (subpath (param "NODE_DIR"))
+  (subpath (string-append (param "LIBRARIES") "/Cellar"))
+  (subpath (string-append (param "LIBRARIES") "/opt"))
+  (subpath (string-append (param "LIBRARIES") "/lib"))
+  (subpath (string-append (param "LIBRARIES") "/etc/ca-certificates"))
+  (regex #"^(/opt/homebrew|/usr/local)/etc/openssl@[0-9.]+(/|$)"))
+(allow sysctl-read)
+
+; hilo's code, but not the rest of its folder.
+(allow file-read*
+  (subpath (string-append (param "ROOT") "/src"))
+  (subpath (string-append (param "ROOT") "/node_modules"))
+  (literal (string-append (param "ROOT") "/package.json")))
+
+; Its keys, certificates and sign-in files.
+(allow file-read* file-write* (subpath (param "DATA")))
+; Links there could lead commands outside the sandbox to other files, and
+; replacing the folder itself could widen the next sandbox.
+(deny file-write-create (vnode-type SYMLINK))
+(deny file-write-create file-write-unlink (literal (param "DATA")))
+
+; Node looks at each folder on the way to a file. This doesn't let it list them.
+(allow file-read-metadata
+  (literal (param "ROOT"))
+  (path-ancestors (param "NODE_DIR"))
+  (path-ancestors (param "ROOT"))
+  (path-ancestors (param "DATA")))
+
+; Out to the relay and to Let's Encrypt. A sandbox can limit ports but not
+; hostnames, so this also allows any other server on these ports.
+(allow network-outbound
+  (literal "/private/var/run/mDNSResponder")
+  (remote tcp "*:443")
+  (remote tcp (param "RELAY")))

@@ -1,15 +1,24 @@
+import { readdirSync } from "node:fs";
 import { Connector } from "../connector/connector.ts";
 import { requestCertificate } from "../front/acme.ts";
+import { createApp } from "../front/app.ts";
 import { Certificates } from "../front/certificates.ts";
 import { readIfExists } from "../front/files.ts";
 import { Front } from "../front/front.ts";
-import { testPage } from "../front/test-page.ts";
+import { SignInFiles } from "../front/sign-in-files.ts";
 import { loadConfigOrExit } from "./config.ts";
 
-const { host, relay, environment, dir, keyPath, certificatePath } =
+// Run this with npm run mac, which starts it in a sandbox.
+
+const { host, relay, environment, dir, claudeCode, keyPath, certificatePath } =
   loadConfigOrExit();
 const log = (message: string) =>
   console.error(`${new Date().toISOString()} hilo: ${message}`);
+
+if (!isSandboxed()) {
+  log("not in its sandbox. Start it with npm run mac.");
+  process.exit(1);
+}
 
 const key = readIfExists(keyPath)?.trim();
 if (!key) {
@@ -17,7 +26,14 @@ if (!key) {
   process.exit(1);
 }
 
-const front = new Front(host, testPage);
+const files = new SignInFiles(dir, host);
+if (!files.hasClientSecret()) {
+  log("no client secret. Run npm run setup first.");
+  process.exit(1);
+}
+if (claudeCode) log("Claude Code can ask for access, for development");
+
+const front = new Front(host, createApp({ host, files, claudeCode, log }));
 const certificates = new Certificates({
   path: certificatePath,
   request: (signal) =>
@@ -48,11 +64,22 @@ const connector = new Connector({
 });
 connector.start();
 
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, () => {
-    certificates.stop();
-    connector.stop();
-    // A certificate request can't be interrupted, so don't wait for it.
-    process.exit();
-  });
+function stop(): void {
+  certificates.stop();
+  connector.stop();
+  // A certificate request can't be interrupted, so don't wait for it.
+  process.exit();
+}
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, stop);
+// start.ts holds the other end, so this means that it has gone.
+process.stdin.once("close", stop).resume();
+
+/** Anyone can list this folder, unless a sandbox forbids it. */
+function isSandboxed(): boolean {
+  try {
+    readdirSync("/Users");
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
 }

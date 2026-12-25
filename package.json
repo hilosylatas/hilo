@@ -10,14 +10,17 @@
   },
   "scripts": {
     "relay": "node src/relay/main.ts",
-    "mac": "node src/mac/main.ts",
+    "mac": "node src/mac/start.ts",
     "setup": "node src/mac/setup.ts",
+    "access": "node src/mac/access.ts",
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "format": "biome check --write ."
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
+    "@simplewebauthn/server": "^14.2.1",
     "acme-client": "^5.4.0",
     "zod": "^4.6.7"
   },

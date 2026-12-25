@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
 import { X509Certificate } from "node:crypto";
 import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import type { RequestListener } from "node:http";
 import { request } from "node:https";
 import { connect, createServer, type Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { connect as connectTls } from "node:tls";
 import { Connector } from "../src/connector/connector.ts";
+import { createApp } from "../src/front/app.ts";
 import { ACME_PROTOCOL, Front } from "../src/front/front.ts";
+import { SignInFiles } from "../src/front/sign-in-files.ts";
 import {
   challengeCertificate,
   HOST,
@@ -16,6 +22,13 @@ import {
   startRelay,
   until,
 } from "./helpers.ts";
+import {
+  callTool,
+  enroll,
+  getCode,
+  postForm,
+  type Send,
+} from "./sign-in-helpers.ts";
 
 /** Forwards to `port` and keeps a copy of everything that passes. */
 async function tap(t: TestContext, port: number) {
@@ -45,13 +58,16 @@ async function tap(t: TestContext, port: number) {
   };
 }
 
-async function start(t: TestContext) {
+async function start(
+  t: TestContext,
+  handler: RequestListener = (incoming, response) => {
+    incoming.pipe(response);
+  },
+) {
   const { publicPort, macPort, logs } = await startRelay(t);
   const clientSide = await tap(t, publicPort);
   const macSide = await tap(t, macPort);
-  const front = new Front(HOST, (incoming, response) => {
-    incoming.pipe(response);
-  });
+  const front = new Front(HOST, handler);
   let ready = 0;
   const connector = new Connector({
     relay: { host: "127.0.0.1", port: macSide.port, plain: true },
@@ -165,4 +181,67 @@ test("answers a certificate check before it has a certificate", async (t) => {
 
   stopAnswering();
   await assert.rejects(handshake());
+});
+
+test("Claude signs in and calls echo, and the relay sees none of it", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hilo-end-to-end-"));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const files = new SignInFiles(dir, HOST);
+  const secret = files.createClientSecret();
+  const app = createApp({
+    host: HOST,
+    files,
+    claudeCode: false,
+    log: () => {},
+  });
+  const { front, clientSide, macSide, logs } = await start(t, app);
+  const certificate = selfSigned();
+  front.useCertificate(certificate);
+  const send: Send = (path, { method = "GET", headers = {}, body } = {}) =>
+    new Promise((resolve, reject) => {
+      const outgoing = request(
+        {
+          host: "127.0.0.1",
+          port: clientSide.port,
+          servername: HOST,
+          ca: certificate.cert,
+          agent: false,
+          path,
+          method,
+          headers: { host: HOST, ...headers },
+        },
+        async (response) => {
+          let text = "";
+          for await (const chunk of response) text += chunk;
+          resolve({
+            status: response.statusCode ?? 0,
+            headers: response.headers,
+            text,
+            json: () => JSON.parse(text),
+          });
+        },
+      );
+      outgoing.on("error", reject);
+      outgoing.end(body);
+    });
+
+  const passkey = await enroll(send, files);
+  const body = { ...(await getCode(send, passkey)), client_secret: secret };
+  const tokens = (await postForm(send, "/token", body)).json();
+  const called = await callTool(send, tokens.access_token, "MARKER-hola");
+  assert.match(called.text, /MARKER-hola/);
+  await until(() => logs.some((log) => log.event === "closed"));
+
+  const seen = [clientSide.bytes(), macSide.bytes(), JSON.stringify(logs)];
+  const { access_token, refresh_token } = tokens;
+  for (const value of [
+    "MARKER-hola",
+    secret,
+    body.code,
+    access_token,
+    refresh_token,
+  ]) {
+    assert.ok(value.length > 8);
+    for (const bytes of seen) assert.ok(!bytes.includes(value));
+  }
 });
