@@ -203,7 +203,7 @@ test("one Mac can answer a burst as large as its host's limit", async (t) => {
   const { macPort } = await startRelay(t, { startTimeoutMs: 1_000 });
   await control(t, macPort);
   // These have connected, but their first line hasn't arrived yet.
-  const streams = Array.from({ length: 200 }, () => dial(t, macPort));
+  const streams = Array.from({ length: 100 }, () => dial(t, macPort));
   for (const stream of streams) stream.resume();
   await sleep(300);
   assert.equal(streams.filter((stream) => stream.closed).length, 0);

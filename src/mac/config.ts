@@ -1,6 +1,7 @@
+import { lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { isIP } from "node:net";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { z } from "zod";
 import { isHostname } from "../relay/client-hello.ts";
 
@@ -23,19 +24,37 @@ const schema = z.object({
   HILO_HOST: hostname,
   HILO_RELAY: relayAddress,
   HILO_ACME: z.enum(["staging", "production"]).default("staging"),
+  HILO_CLAUDE_CODE: z.enum(["on", "off"]).default("off"),
   HILO_DIR: z
     .string()
-    .default(join(homedir(), "Library", "Application Support", "hilo")),
+    .min(1)
+    .default(join(homedir(), "Library", "Application Support", "hilo"))
+    // Also drops a final slash, which would hide that the folder is a link.
+    .transform((dir) => resolve(dir)),
 });
 
 /** For the programs: explains a mistake without a stack trace. */
-export function loadConfigOrExit() {
+export function orExit<T>(action: () => T): T {
   try {
-    return loadConfig();
+    return action();
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);
   }
+}
+
+export const loadConfigOrExit = () => orExit(() => loadConfig());
+
+/**
+ * Creates the data folder if needed, and returns its path without symbolic
+ * links, because the sandbox compares real paths.
+ */
+export function realDataFolder(dir: string): string {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (lstatSync(dir).isSymbolicLink()) {
+    throw new Error("HILO_DIR must be a folder, not a link to one.");
+  }
+  return realpathSync(dir);
 }
 
 export function loadConfig(env = process.env) {
@@ -50,6 +69,7 @@ export function loadConfig(env = process.env) {
     relay: parsed.HILO_RELAY,
     environment: parsed.HILO_ACME,
     dir,
+    claudeCode: parsed.HILO_CLAUDE_CODE === "on",
     keyPath: join(dir, "relay-key"),
     certificatePath: join(dir, parsed.HILO_ACME, `${parsed.HILO_HOST}.json`),
   };

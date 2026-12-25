@@ -58,15 +58,16 @@ export class Relay {
       openTimeoutMs: 10_000,
       idleTimeoutMs: 5 * 60_000,
       maxPerIp: 50,
-      maxPerHost: 200,
+      maxPerHost: 100,
       // Above maxPerHost, so that one Mac can answer a burst of clients. It
       // also needs a place for its control connection.
-      maxMacStarts: 250,
+      maxMacStarts: 125,
       // Separate, so that a flood of clients can't keep a Mac from connecting.
-      // Each client also needs a stream, so the Mac port needs more. With 500
-      // stalled clients the relay used about 190 MB, and Fly's machine has 256.
-      maxClients: 500,
-      maxMacs: 750,
+      // Each client also needs a stream, so the Mac port needs more. These are
+      // low because stalled connections hold memory, and Fly's machine has only
+      // 256 MB.
+      maxClients: 200,
+      maxMacs: 300,
       ...options,
     };
     this.#perIp = new ConnectionLimit(this.#options.maxPerIp);

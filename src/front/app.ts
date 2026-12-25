@@ -1,0 +1,334 @@
+import type {
+  IncomingMessage,
+  RequestListener,
+  ServerResponse,
+} from "node:http";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream } from "node:stream/web";
+import { z } from "zod";
+import { createEcho } from "./echo.ts";
+import { InvalidRequest, OAuth } from "./oauth.ts";
+import {
+  approvalPage,
+  enrollPage,
+  errorPage,
+  noPasskeyPage,
+  pageHeaders,
+  script,
+  style,
+} from "./pages.ts";
+import {
+  assertionSchema,
+  PasskeyError,
+  registrationSchema,
+} from "./passkey.ts";
+import type { SignInFiles } from "./sign-in-files.ts";
+
+const MAX_SIGN_IN_BYTES = 16 * 1024;
+const MAX_MCP_BYTES = 64 * 1024;
+const RECHECK_MS = 5_000;
+
+const code = z.string().max(100);
+const challenge = z.string().max(200);
+const approveSchema = z.strictObject({
+  request: z.string().max(8192),
+  challenge,
+  assertion: assertionSchema,
+});
+const startSchema = z.strictObject({ code });
+const finishSchema = z.strictObject({
+  code,
+  challenge,
+  registration: registrationSchema,
+});
+
+/** An answer other than success. The message is safe to send. */
+class HttpError extends Error {
+  readonly status: number;
+  readonly headers: Record<string, string>;
+
+  constructor(
+    status: number,
+    message: string,
+    headers: Record<string, string> = {},
+  ) {
+    super(message);
+    this.status = status;
+    this.headers = headers;
+  }
+}
+
+type Handler = (
+  request: IncomingMessage,
+  response: ServerResponse,
+  query: string,
+) => unknown;
+
+type Route = {
+  method?: "GET" | "POST";
+  page?: boolean;
+  handle: Handler;
+};
+
+/** Everything that hilo serves. */
+export function createApp(options: {
+  host: string;
+  files: SignInFiles;
+  claudeCode: boolean;
+  log: (message: string) => void;
+  now?: () => number;
+  recheckMs?: number;
+}): RequestListener {
+  const { host, files, log, recheckMs = RECHECK_MS } = options;
+  const origin = `https://${host}`;
+  const oauth = new OAuth(options);
+  const echo = createEcho({ log, maxBytes: MAX_MCP_BYTES });
+  const metadataPath = "/.well-known/oauth-protected-resource";
+
+  /** Reads JSON sent by hilo's own pages. */
+  const readJson = async <T>(
+    request: IncomingMessage,
+    schema: z.ZodType<T>,
+  ) => {
+    // Other sites can't set these without permission, which hilo never gives.
+    if (request.headers.origin !== origin) {
+      throw new HttpError(403, "Wrong origin.");
+    }
+    requireType(request, "application/json");
+    const body = await readBody(request, MAX_SIGN_IN_BYTES);
+    const parsed = schema.safeParse(parseJson(body.toString()));
+    if (!parsed.success) throw new HttpError(400, "Invalid request.");
+    return parsed.data;
+  };
+
+  const resourceMetadata: Handler = (_, response) =>
+    sendJson(response, 200, oauth.resourceMetadata);
+
+  const serveMcp: Handler = async (request, response) => {
+    // Agents call from a server or a program, so web pages aren't allowed.
+    if (request.headers.origin !== undefined) {
+      throw new HttpError(403, "Not allowed from a web page.");
+    }
+    const { authorization } = request.headers;
+    const requireAccess = () => {
+      if (oauth.isAuthorized(authorization)) return;
+      const problem = authorization ? 'error="invalid_token", ' : "";
+      throw new HttpError(401, "Sign in first.", {
+        "www-authenticate": `Bearer ${problem}resource_metadata="${origin}${metadataPath}/mcp"`,
+      });
+    };
+    requireAccess();
+    const body = await readBody(request, MAX_MCP_BYTES);
+    // The body can arrive much later, after the user has ended access.
+    requireAccess();
+    const closed = new AbortController();
+    response.once("close", () => closed.abort());
+    // A response can stay open for hours, and access can end before it does.
+    const recheck = setInterval(() => {
+      let allowed = false;
+      try {
+        allowed = oauth.isAuthorized(authorization);
+      } catch {
+        // An unreadable file must not stop hilo, or keep access open.
+      }
+      if (!allowed) response.destroy();
+    }, recheckMs);
+    response.once("close", () => clearInterval(recheck));
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(request.headers)) {
+      // The tools have no use for the token, so don't pass it on.
+      if (name === "authorization" || value === undefined) continue;
+      headers.set(name, String(value));
+    }
+    const method = request.method ?? "GET";
+    const answer = await echo.fetch(
+      new Request(oauth.resource, {
+        method,
+        headers,
+        signal: closed.signal,
+        ...(body.length > 0 && { body: new Uint8Array(body) }),
+      }),
+    );
+    response.writeHead(answer.status, Object.fromEntries(answer.headers));
+    if (!answer.body) return response.end();
+    await pipeline(
+      Readable.fromWeb(answer.body as ReadableStream<Uint8Array>),
+      response,
+    );
+  };
+
+  const routes: Record<string, Route> = {
+    "/mcp": { handle: serveMcp },
+    [metadataPath]: { method: "GET", handle: resourceMetadata },
+    [`${metadataPath}/mcp`]: { method: "GET", handle: resourceMetadata },
+    "/.well-known/oauth-authorization-server": {
+      method: "GET",
+      handle: (_, response) => sendJson(response, 200, oauth.serverMetadata),
+    },
+    "/authorize": {
+      method: "GET",
+      page: true,
+      handle: (_, response, query) => {
+        const result = oauth.authorize(new URLSearchParams(query));
+        if ("redirect" in result) {
+          response.writeHead(302, { location: result.redirect });
+          return response.end();
+        }
+        const enrolled = files.passkeys().length > 0;
+        sendPage(
+          response,
+          200,
+          enrolled ? approvalPage({ ...result, host }) : noPasskeyPage(),
+        );
+      },
+    },
+    "/approve": {
+      method: "POST",
+      handle: async (request, response) => {
+        const sent = await readJson(request, approveSchema);
+        const params = new URLSearchParams(sent.request);
+        const { challenge, assertion } = sent;
+        const redirect = await oauth.approve(params, challenge, assertion);
+        sendJson(response, 200, { redirect });
+      },
+    },
+    "/token": {
+      method: "POST",
+      handle: async (request, response) => {
+        requireType(request, "application/x-www-form-urlencoded");
+        const sent = await readBody(request, MAX_SIGN_IN_BYTES);
+        const { authorization } = request.headers;
+        const params = new URLSearchParams(sent.toString());
+        const { status, body } = oauth.token(params, authorization);
+        if (status === 401 && authorization) {
+          response.setHeader("www-authenticate", 'Basic realm="hilo"');
+        }
+        sendJson(response, status, body);
+      },
+    },
+    "/enroll": {
+      method: "GET",
+      page: true,
+      handle: (_, response) => sendPage(response, 200, enrollPage()),
+    },
+    "/enroll/start": {
+      method: "POST",
+      handle: async (request, response) => {
+        const sent = await readJson(request, startSchema);
+        sendJson(response, 200, oauth.startEnrolling(sent.code));
+      },
+    },
+    "/enroll/finish": {
+      method: "POST",
+      handle: async (request, response) => {
+        const sent = await readJson(request, finishSchema);
+        const { code, challenge, registration } = sent;
+        await oauth.finishEnrolling(code, challenge, registration);
+        sendJson(response, 200, {});
+      },
+    },
+    "/sign-in.js": {
+      method: "GET",
+      handle: (_, response) => send(response, "text/javascript", script),
+    },
+    "/style.css": {
+      method: "GET",
+      handle: (_, response) => send(response, "text/css", style),
+    },
+  };
+
+  return async (request, response) => {
+    let page = false;
+    try {
+      response.setHeader("cache-control", "no-store");
+      response.setHeader("x-content-type-options", "nosniff");
+      response.setHeader("referrer-policy", "no-referrer");
+      const sentTo = request.headers.host?.toLowerCase();
+      if (sentTo !== host && sentTo !== `${host}:443`) {
+        throw new HttpError(421, "Wrong host.");
+      }
+      const [path = "", ...rest] = (request.url ?? "").split("?");
+      const route = Object.hasOwn(routes, path) ? routes[path] : undefined;
+      if (!route) throw new HttpError(404, "Not found.");
+      page = route.page ?? false;
+      if (route.method && request.method !== route.method) {
+        throw new HttpError(405, "Wrong method.", { allow: route.method });
+      }
+      await route.handle(request, response, rest.join("?"));
+    } catch (error) {
+      // The client left, which strangers can do as often as they like.
+      if (request.errored || response.destroyed) return;
+      if (response.headersSent) return response.destroy();
+      const { status, message, headers } = describe(error);
+      if (status === 500) {
+        const name = error instanceof Error ? error.name : "unknown error";
+        log(`request failed: ${name}`);
+      }
+      for (const [name, value] of Object.entries(headers)) {
+        response.setHeader(name, value);
+      }
+      // The rest of the request may never have been read.
+      response.setHeader("connection", "close");
+      if (page) sendPage(response, status, errorPage(message));
+      else sendJson(response, status, { error: message });
+    } finally {
+      request.resume();
+    }
+  };
+}
+
+function describe(error: unknown) {
+  if (error instanceof HttpError) return error;
+  const headers: Record<string, string> = {};
+  if (error instanceof InvalidRequest || error instanceof PasskeyError) {
+    return { status: 400, message: error.message, headers };
+  }
+  return { status: 500, message: "Something went wrong.", headers };
+}
+
+function requireType(request: IncomingMessage, type: string): void {
+  const sent = request.headers["content-type"]?.split(";")[0]?.trim();
+  if (sent?.toLowerCase() !== type) {
+    throw new HttpError(415, `Send ${type}.`);
+  }
+}
+
+async function readBody(
+  request: IncomingMessage,
+  maxBytes: number,
+): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let length = 0;
+  // Otherwise stopping early would close the connection before the answer.
+  const body = request.iterator({ destroyOnReturn: false });
+  for await (const chunk of body as AsyncIterable<Buffer>) {
+    length += chunk.length;
+    if (length > maxBytes) throw new HttpError(413, "Too large.");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function send(response: ServerResponse, type: string, body: string): void {
+  response.writeHead(200, { "content-type": `${type}; charset=utf-8` });
+  response.end(body);
+}
+
+function sendPage(response: ServerResponse, status: number, body: string) {
+  response.writeHead(status, pageHeaders);
+  response.end(body);
+}
+
+function sendJson(response: ServerResponse, status: number, body: object) {
+  response.writeHead(status, { "content-type": "application/json" });
+  response.end(JSON.stringify(body));
+}

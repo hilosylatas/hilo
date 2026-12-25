@@ -24,7 +24,7 @@ export type ConnectorOptions = {
 const MAX_RETRY_MS = 30_000;
 const CONNECT_TIMEOUT_MS = 10_000;
 /** The relay has its own limit, but the Mac shouldn't depend on it. */
-const MAX_STREAMS = 200;
+const MAX_STREAMS = 100;
 
 /** Keeps the Mac connected to the relay. See docs/protocol.md. */
 export class Connector {
