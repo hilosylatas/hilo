@@ -1,14 +1,18 @@
 import { readdirSync } from "node:fs";
+import { Socket } from "node:net";
 import { Connector } from "../connector/connector.ts";
 import { requestCertificate } from "../front/acme.ts";
 import { createApp } from "../front/app.ts";
 import { Certificates } from "../front/certificates.ts";
 import { readIfExists } from "../front/files.ts";
 import { Front } from "../front/front.ts";
+import { Lata } from "../front/lata.ts";
 import { SignInFiles } from "../front/sign-in-files.ts";
 import { loadConfigOrExit } from "./config.ts";
 
 // Run this with npm run mac, which starts it in a sandbox.
+
+const LATA_FD = 3;
 
 const { host, relay, environment, dir, claudeCode, keyPath, certificatePath } =
   loadConfigOrExit();
@@ -33,7 +37,23 @@ if (!files.hasClientSecret()) {
 }
 if (claudeCode) log("Claude Code can ask for access, for development");
 
-const front = new Front(host, createApp({ host, files, claudeCode, log }));
+// start.ts joins this to lata.
+const lata = new Lata(new Socket({ fd: LATA_FD }), {
+  onClose: () => {
+    log("lata has stopped, or sent something unexpected");
+    process.exit(1);
+  },
+});
+try {
+  await lata.start();
+} catch (error) {
+  log(error instanceof Error ? error.message : "lata didn't start");
+  process.exit(1);
+}
+log("connected to lata");
+
+const app = createApp({ host, files, lata, claudeCode, log });
+const front = new Front(host, app);
 const certificates = new Certificates({
   path: certificatePath,
   request: (signal) =>

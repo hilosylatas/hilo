@@ -1,4 +1,4 @@
-import { lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { isIP } from "node:net";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -25,6 +25,7 @@ const schema = z.object({
   HILO_RELAY: relayAddress,
   HILO_ACME: z.enum(["staging", "production"]).default("staging"),
   HILO_CLAUDE_CODE: z.enum(["on", "off"]).default("off"),
+  HILO_LATA: z.string().default(""),
   HILO_DIR: z
     .string()
     .min(1)
@@ -57,6 +58,18 @@ export function realDataFolder(dir: string): string {
   return realpathSync(dir);
 }
 
+/** Finds the program that serves lata's tools to hilo, in a clone of lata. */
+export function lataProgram(folder: string): string {
+  if (!folder) throw new Error("Set HILO_LATA to your clone of lata.");
+  const program = resolve(folder, "src", "remote.ts");
+  if (!existsSync(program)) {
+    throw new Error(
+      "HILO_LATA must be a clone of lata that has src/remote.ts.",
+    );
+  }
+  return program;
+}
+
 export function loadConfig(env = process.env) {
   const result = schema.safeParse(env);
   if (!result.success) {
@@ -69,6 +82,7 @@ export function loadConfig(env = process.env) {
     relay: parsed.HILO_RELAY,
     environment: parsed.HILO_ACME,
     dir,
+    lata: parsed.HILO_LATA,
     claudeCode: parsed.HILO_CLAUDE_CODE === "on",
     keyPath: join(dir, "relay-key"),
     certificatePath: join(dir, parsed.HILO_ACME, `${parsed.HILO_HOST}.json`),

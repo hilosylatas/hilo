@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
 import { z } from "zod";
-import { createEcho } from "./echo.ts";
+import type { Lata } from "./lata.ts";
 import { InvalidRequest, OAuth } from "./oauth.ts";
 import {
   approvalPage,
@@ -24,6 +24,7 @@ import {
   registrationSchema,
 } from "./passkey.ts";
 import type { SignInFiles } from "./sign-in-files.ts";
+import { createTools } from "./tools.ts";
 
 const MAX_SIGN_IN_BYTES = 16 * 1024;
 const MAX_MCP_BYTES = 64 * 1024;
@@ -75,15 +76,16 @@ type Route = {
 export function createApp(options: {
   host: string;
   files: SignInFiles;
+  lata: Lata;
   claudeCode: boolean;
   log: (message: string) => void;
   now?: () => number;
   recheckMs?: number;
 }): RequestListener {
-  const { host, files, log, recheckMs = RECHECK_MS } = options;
+  const { host, files, lata, log, recheckMs = RECHECK_MS } = options;
   const origin = `https://${host}`;
   const oauth = new OAuth(options);
-  const echo = createEcho({ log, maxBytes: MAX_MCP_BYTES });
+  const tools = createTools({ lata, log, maxBytes: MAX_MCP_BYTES });
   const metadataPath = "/.well-known/oauth-protected-resource";
 
   /** Reads JSON sent by hilo's own pages. */
@@ -142,7 +144,7 @@ export function createApp(options: {
       headers.set(name, String(value));
     }
     const method = request.method ?? "GET";
-    const answer = await echo.fetch(
+    const answer = await tools.fetch(
       new Request(oauth.resource, {
         method,
         headers,
