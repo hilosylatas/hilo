@@ -131,6 +131,8 @@ In Claude's connector settings, add a custom connector and choose to use your ow
 
 Claude then opens hilo's approval page. **Approve only a connection you started yourself.**
 
+Claude keeps its own copy of the tools' descriptions. After updating lata, open the connector's ••• menu and choose **Refresh Tools List**.
+
 To see or end access, run these on the Mac. They take effect at once.
 
 ```sh
