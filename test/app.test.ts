@@ -8,24 +8,8 @@ import {
   CLIENT_INFO_META_KEY,
   PROTOCOL_VERSION_META_KEY,
 } from "@modelcontextprotocol/server";
-import { Grants } from "../src/front/grants.ts";
 import { HOST, untilClosed } from "./helpers.ts";
-import { callTool, newRequest, startApp } from "./sign-in-helpers.ts";
-
-async function signedIn(t: Parameters<typeof startApp>[0]) {
-  const app = await startApp(t);
-  const grants = new Grants(app.files);
-  const { access } = grants.create("claude", {
-    created: Date.now(),
-    period: app.files.periods().grants,
-  }).tokens;
-  const headers = {
-    authorization: `Bearer ${access}`,
-    "content-type": "application/json",
-    accept: "application/json, text/event-stream",
-  };
-  return { ...app, access, headers };
-}
+import { callTool, newRequest, signedIn } from "./sign-in-helpers.ts";
 
 test("without a valid token, says where to sign in", async (t) => {
   const { send, access } = await signedIn(t);

@@ -10,17 +10,29 @@ import { Lata } from "../src/front/lata.ts";
 type Request = {
   id?: number;
   method: string;
-  params?: { name: string; arguments: Record<string, unknown> };
+  params?: { name: string; arguments: Record<string, unknown>; id?: string };
+};
+
+/** How it answers a lookup. Tests can replace it. Undefined is an error. */
+export type Approval = {
+  get: (id: string) => object | undefined | Promise<object>;
 };
 
 /** Stands in for lata, with one tool that repeats what it is given. */
-export function serveFakeLata(input: Readable, output: Writable) {
+export function serveFakeLata(
+  input: Readable,
+  output: Writable,
+  approval: Approval = { get: () => ({ sealed: null }) },
+) {
   const seen: Request[] = [];
-  createInterface({ input }).on("line", (line) => {
+  createInterface({ input }).on("line", async (line) => {
     const request = JSON.parse(line) as Request;
     seen.push(request);
     if (request.id === undefined) return;
-    const result = answer(request);
+    const result =
+      request.method === "approval/get"
+        ? await approval.get(String(request.params?.id))
+        : answer(request);
     output.write(
       `${JSON.stringify({ jsonrpc: "2.0", id: request.id, result })}\n`,
     );
@@ -53,5 +65,6 @@ export function pair(options?: ConstructorParameters<typeof Lata>[1]) {
 
 export function fakeLata() {
   const { lata, far } = pair();
-  return { lata, seen: serveFakeLata(far, far) };
+  const approval: Approval = { get: () => ({ sealed: null }) };
+  return { lata, far, approval, seen: serveFakeLata(far, far, approval) };
 }

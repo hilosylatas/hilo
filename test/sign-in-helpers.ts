@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { createApp } from "../src/front/app.ts";
+import { Grants } from "../src/front/grants.ts";
 import { SignInFiles } from "../src/front/sign-in-files.ts";
 import { fakeLata } from "./fake-lata.ts";
 import { HOST, listen } from "./helpers.ts";
@@ -36,11 +37,13 @@ export async function startApp(t: TestContext, { claudeCode = false } = {}) {
   const files = new SignInFiles(dir, HOST, now);
   const secret = files.createClientSecret();
   const logs: string[] = [];
-  const { lata, seen } = fakeLata();
+  const { lata, ...fake } = fakeLata();
   let port = 0;
+  let lastPort = 0;
   const run = async (options: {
     claudeCode: boolean;
     recheckMs?: number;
+    deliveryMs?: number;
   }): Promise<Send> => {
     const log = (message: string) => logs.push(message);
     const server = createServer(
@@ -52,6 +55,7 @@ export async function startApp(t: TestContext, { claudeCode = false } = {}) {
     });
     const listening = await listen(server);
     port ||= listening;
+    lastPort = listening;
     return (path, { method = "GET", headers = {}, body } = {}) =>
       new Promise((resolve, reject) => {
         const outgoing = request(
@@ -83,7 +87,34 @@ export async function startApp(t: TestContext, { claudeCode = false } = {}) {
       });
   };
   const send = await run({ claudeCode });
-  return { dir, files, clock, secret, logs, seen, run, send, port };
+  return {
+    dir,
+    files,
+    clock,
+    secret,
+    logs,
+    ...fake,
+    run,
+    send,
+    port,
+    lastPort: () => lastPort,
+  };
+}
+
+/** The app, with an agent that already has access. */
+export async function signedIn(t: TestContext) {
+  const app = await startApp(t);
+  const grants = new Grants(app.files);
+  const { access } = grants.create("claude", {
+    created: Date.now(),
+    period: app.files.periods().grants,
+  }).tokens;
+  const headers = {
+    authorization: `Bearer ${access}`,
+    "content-type": "application/json",
+    accept: "application/json, text/event-stream",
+  };
+  return { ...app, access, headers };
 }
 
 export const postJson = (send: Send, path: string, body: object) =>
