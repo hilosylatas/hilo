@@ -74,7 +74,11 @@ Requirements:
       open -e ~/Library/LaunchAgents/com.hilosylatas.hilo.plist
       ```
 
-   2. In System Settings > Privacy & Security > Full Disk Access, add `/opt/homebrew/opt/node@26/bin/node` (press Cmd-Shift-G in the file picker to type the path). **This covers anything that Node runs from launchd, not only lata.** If macOS lets you choose folders, these are enough: `~/Library/Messages`, `~/Library/Application Support/AddressBook`, and your clones of hilo and lata if they are in a protected place such as Documents.
+   2. In System Settings > Privacy & Security > Full Disk Access, add `/opt/homebrew/opt/node@26/bin/node` (press Cmd-Shift-G in the file picker to type the path). **This covers anything that Node runs from launchd, not only lata.** If macOS lets you choose folders ([27.3 does](https://github.com/hilosylatas/lata/blob/main/docs/setup.md#folder-access)), choose only these:
+
+      - `~/Library/Messages`
+      - `~/Library/Application Support/AddressBook` (your contacts)
+      - your clones of hilo and lata, if they are in a protected place such as Documents
 
    3. Load it, and check the log for `connected to lata` and `connected to the relay`:
 
@@ -83,6 +87,6 @@ Requirements:
       tail -f ~/Library/Logs/hilo.log
       ```
 
-   To stop it, or before loading an edited copy, run `launchctl bootout gui/$(id -u)/com.hilosylatas.hilo`. Upgrading Node can end Full Disk Access. If the log then says so, remove Node from the list and add it again.
+   To stop it, or before loading an edited copy, run `launchctl bootout gui/$(id -u)/com.hilosylatas.hilo`. Upgrading Node can end its folder access. If the log then says so, remove Node from the list and add it again.
 
 Next, [connect an agent](connect-agents.md).

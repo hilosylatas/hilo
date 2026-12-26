@@ -18,17 +18,17 @@
 flowchart LR
     agent["Cloud agent"] -- "TLS" --> relay["<b>relay</b><br/>public server"]
     relay -- "same TLS, unopened" --> front["<b>front end</b><br/>on your Mac"]
-    front -- "private pipe" --> lata["<b>lata</b><br/>reads Messages"]
+    front -- "private pipe" --> lata["<b>lata</b><br/>reads Messages and Contacts"]
 ```
 
 - The **relay** reads only the hostname at the start of each connection, then copies bytes. It doesn't have the key to decrypt them.
 - The **front end** holds that key, and lets in only the connections you approve with a passkey. Your Mac opens every connection to the relay, so nothing on it listens for inbound connections.
 - The front end runs in a [sandbox](docs/security.md#the-sandbox), because strangers can reach it.
-- **lata** reads your messages, and decides what agents may see. hilo starts it and holds the only connection to it, so other programs on your Mac can't connect.
+- **lata** reads your messages and contacts, and decides what agents may see. hilo starts it and holds the only connection to it, so other programs on your Mac can't connect.
 
 **hilo lacks the keys to read your messages**. The relay still sees IP addresses, hostnames, timing and traffic sizes. Whoever controls the hostname's DNS could obtain another certificate and intercept traffic, though that would appear in public certificate logs. Using your own domain keeps that control with you.
 
-**hilo doesn't protect you from other programs on your Mac.** Any program running as you could [use Node's Full Disk Access](docs/security.md#other-programs-on-your-mac) to read your messages.
+**hilo doesn't protect you from other programs on your Mac.** Any program running as you could [use Node's folder access](docs/security.md#other-programs-on-your-mac) to read your messages and contacts.
 
 ## Get started
 

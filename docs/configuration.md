@@ -2,7 +2,7 @@
 
 ## Choose what agents can read
 
-lata enforces these limits itself, so breaking into the front end doesn't lift them. Set them in the LaunchAgent. [lata's README](https://github.com/hilosylatas/lata#setup) describes them in full.
+lata enforces these limits itself, so breaking into the front end doesn't lift them. Set them in the LaunchAgent. lata's [Configuration](https://github.com/hilosylatas/lata/blob/main/docs/configuration.md) and [Privacy and security](https://github.com/hilosylatas/lata/blob/main/docs/security.md#remote-access) docs describe them in full.
 
 - **Chats:** `LATA_ALLOW_CHATS` is required: a list, or `all`. `LATA_DENY_CHATS` hides chats.
 - **Unknown senders** are always withheld. Agents see that they wrote, but not what.
