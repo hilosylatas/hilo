@@ -9,6 +9,7 @@ lata enforces these limits itself, so breaking into the front end doesn't lift t
 - **History:** the last 7 days (`LATA_REMOTE_HISTORY_DAYS`).
 - **Calls:** 120 an hour (`LATA_REMOTE_CALLS_PER_HOUR`).
 - Agents can't change filters or allowed senders.
+- Agents can't send texts through hilo, even with `LATA_SEND=on`. That setting is only for agents on the Mac.
 
 ## Settings
 

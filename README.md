@@ -10,7 +10,7 @@
 
 **hilo** is the "string" in **Hilos y Latas** ("strings and cans"). It makes [lata](https://github.com/hilosylatas/lata), the "can" which runs on your Mac, reachable by AI agents in the cloud.
 
-> **Status: early development.** Claude and other MCP agents can sign in and read new text messages through lata. They can't send any. See the [issues](https://github.com/hilosylatas/hilo/issues).
+> **Status: early development.** Claude and other MCP agents can sign in and read new text messages through lata. They can't send any: lata offers [sending](https://github.com/hilosylatas/lata/blob/main/docs/configuration.md#send-texts) only to agents on the Mac. See the [issues](https://github.com/hilosylatas/hilo/issues).
 
 ## How it works
 
