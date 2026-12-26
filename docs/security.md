@@ -19,6 +19,16 @@ Whoever controls the hostname's DNS could obtain another certificate and interce
 
 Such a program could also change hilo's data folder. If you suspect a break-in, `reset` isn't enough: stop hilo, delete the folder (`HILO_DIR`), and set up again with new keys.
 
+## Approving texts from a phone
+
+If you turn on [approval from a phone](https://github.com/hilosylatas/lata/blob/main/docs/design.md#approval-from-a-phone) in lata, the page you open gets the waiting texts through hilo, at `/approval/<id>`. This address needs no sign-in, so anyone can ask it for a batch. What protects the texts:
+
+- They are encrypted, and hilo doesn't have the key. The key is in the link that lata texts you, after the `#`, which browsers don't send to any server.
+- The ID can't be guessed. It is a hash of the encrypted batch, so the page also notices if hilo sends anything else.
+- hilo can't approve anything. You approve by replying to lata's text.
+
+Someone could still send so many requests that the page can't load for a while. If that happens, approve on your Mac instead.
+
 ## Messages as instructions
 
 Texts are written by other people, and one could try to give your agent instructions. Tell your agent to treat them as data, and limit what else it can do. You can also [limit what it can read](configuration.md#choose-what-agents-can-read).

@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
 import { z } from "zod";
-import type { Lata } from "./lata.ts";
+import { type Lata, LataError } from "./lata.ts";
 import { InvalidRequest, OAuth } from "./oauth.ts";
 import {
   approvalPage,
@@ -29,6 +29,11 @@ import { createTools } from "./tools.ts";
 const MAX_SIGN_IN_BYTES = 16 * 1024;
 const MAX_MCP_BYTES = 64 * 1024;
 const RECHECK_MS = 5_000;
+const APPROVAL_PATH = "/approval/";
+/** Strangers can cause these, and agents need the rest of lata's places. */
+const MAX_LOOKUPS = 4;
+/** Enough for a full batch on a slow phone connection. */
+const DELIVERY_MS = 60_000;
 
 const code = z.string().max(100);
 const challenge = z.string().max(200);
@@ -42,6 +47,12 @@ const finishSchema = z.strictObject({
   code,
   challenge,
   registration: registrationSchema,
+});
+/** The hash of an encrypted batch. */
+const approvalId = /^[\w-]{43}$/;
+const lookupSchema = z.object({
+  sealed: z.base64().nullable(),
+  try_again: z.boolean().optional(),
 });
 
 /** An answer other than success. The message is safe to send. */
@@ -69,6 +80,8 @@ type Handler = (
 type Route = {
   method?: "GET" | "POST";
   page?: boolean;
+  /** Lets any site read the answer, including an error. */
+  anySite?: boolean;
   handle: Handler;
 };
 
@@ -81,8 +94,10 @@ export function createApp(options: {
   log: (message: string) => void;
   now?: () => number;
   recheckMs?: number;
+  deliveryMs?: number;
 }): RequestListener {
-  const { host, files, lata, log, recheckMs = RECHECK_MS } = options;
+  const { host, files, lata, log } = options;
+  const { recheckMs = RECHECK_MS, deliveryMs = DELIVERY_MS } = options;
   const origin = `https://${host}`;
   const oauth = new OAuth(options);
   const tools = createTools({ lata, log, maxBytes: MAX_MCP_BYTES });
@@ -158,6 +173,41 @@ export function createApp(options: {
       Readable.fromWeb(answer.body as ReadableStream<Uint8Array>),
       response,
     );
+  };
+
+  let lookups = 0;
+
+  /**
+   * Passes on texts that are waiting for approval, to a page that hilo doesn't
+   * serve. They are encrypted, and hilo doesn't have the key.
+   */
+  const serveApproval = async (response: ServerResponse, id: string) => {
+    if (!approvalId.test(id)) throw new HttpError(404, "Not found.");
+    // The page must not mistake this for a batch that is gone.
+    const tryAgain = () => new HttpError(503, "Try again in a minute.");
+    if (lookups >= MAX_LOOKUPS) throw tryAgain();
+    // A client that leaves still counts until lata answers, and a batch counts
+    // until it is delivered, because it stays in memory.
+    lookups += 1;
+    try {
+      const answer = await lata.request("approval/get", { id });
+      const found = lookupSchema.safeParse(answer);
+      if (!found.success || found.data.try_again) throw tryAgain();
+      const { sealed } = found.data;
+      if (sealed === null) throw new HttpError(404, "Not found.");
+      const batch = Buffer.from(sealed, "base64");
+      response.writeHead(200, {
+        "content-type": "application/octet-stream",
+        "content-length": batch.length,
+      });
+      // Otherwise a client that stops reading would keep its place.
+      const signal = AbortSignal.timeout(deliveryMs);
+      await pipeline(Readable.from([batch]), response, { signal });
+    } catch (error) {
+      throw error instanceof LataError ? tryAgain() : error;
+    } finally {
+      lookups -= 1;
+    }
   };
 
   const routes: Record<string, Route> = {
@@ -240,6 +290,18 @@ export function createApp(options: {
     },
   };
 
+  const findRoute = (path: string): Route | undefined => {
+    if (path.startsWith(APPROVAL_PATH)) {
+      const id = path.slice(APPROVAL_PATH.length);
+      return {
+        method: "GET",
+        anySite: true,
+        handle: (_, response) => serveApproval(response, id),
+      };
+    }
+    return Object.hasOwn(routes, path) ? routes[path] : undefined;
+  };
+
   return async (request, response) => {
     let page = false;
     try {
@@ -251,9 +313,12 @@ export function createApp(options: {
         throw new HttpError(421, "Wrong host.");
       }
       const [path = "", ...rest] = (request.url ?? "").split("?");
-      const route = Object.hasOwn(routes, path) ? routes[path] : undefined;
+      const route = findRoute(path);
       if (!route) throw new HttpError(404, "Not found.");
       page = route.page ?? false;
+      if (route.anySite) {
+        response.setHeader("access-control-allow-origin", "*");
+      }
       if (route.method && request.method !== route.method) {
         throw new HttpError(405, "Wrong method.", { allow: route.method });
       }
