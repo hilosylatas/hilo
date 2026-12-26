@@ -1,0 +1,60 @@
+# Connect agents
+
+Finish [setup](setup.md) first. To limit what agents see, read [Configuration](configuration.md).
+
+## Claude
+
+In Claude's connector settings, add a custom connector and choose to use your own OAuth client:
+
+| Field | Value |
+| --- | --- |
+| URL | `https://mac.example.com/mcp` |
+| Client ID | `claude` |
+| Client secret | The one that setup printed |
+
+Claude then opens hilo's approval page. **Approve only a connection you started yourself.**
+
+Claude keeps its own copy of the tools' descriptions. After updating lata, open the connector's ••• menu and choose **Refresh Tools List**.
+
+## Other agents
+
+Any agent that supports MCP over HTTP should work if it lets you enter a client ID and secret. So far, hilo has been tested only with Claude. Agents that can only register themselves aren't supported.
+
+Find the agent's callback address (also called a redirect URI) in its documentation. Then give the agent a name, which the approval page will show:
+
+```sh
+npm run access -- add-agent "My agent" https://agent.example/callback
+```
+
+Enter the URL, client ID and secret it prints into the agent. Each agent has its own secret, so you can remove one without affecting the others:
+
+```sh
+npm run access -- list                    # shows each agent's client ID
+npm run access -- remove-agent CLIENT_ID
+```
+
+## Claude Code, for development
+
+Claude Code connects without a secret, so this is off by default. Turn it on only while you need it, by starting the Mac side with `HILO_CLAUDE_CODE=on`. Then run this and sign in with `/mcp`:
+
+```sh
+claude mcp add --transport http --client-id claude-code hilo https://mac.example.com/mcp
+```
+
+Starting hilo without the setting ends Claude Code's access.
+
+## See or end access
+
+Run these on the Mac. They take effect at once.
+
+```sh
+npm run access -- list
+npm run access -- revoke   # ends every connection
+npm run access -- reset    # also forgets every passkey, for example after losing a device
+```
+
+## Instruct your agent
+
+Texts are written by other people, so tell your agent to treat them as data, and limit what else it can do.
+
+An agent that polls on a schedule has to save `next_cursor` after each run and pass it to the next one.

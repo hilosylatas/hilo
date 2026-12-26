@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- See the README. launchd needs full paths: it doesn't expand ~ or variables. -->
+<!-- See docs/setup.md. launchd needs full paths: it doesn't expand ~ or variables. -->
 <plist version="1.0">
 <dict>
   <key>Label</key>
