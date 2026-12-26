@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LataError } from "../src/front/lata.ts";
+import { LataError, NoReplyError } from "../src/front/lata.ts";
 import { fakeLata, pair } from "./fake-lata.ts";
 import { until } from "./helpers.ts";
 
@@ -47,7 +47,22 @@ test("an error from lata reaches agents without its details", async () => {
   far.write(line({ id: 1, error: { code: -1, message: "MARKER" } }));
   await assert.rejects(asked, (error) => {
     assert.ok(error instanceof LataError);
+    // lata did reply, so nothing about it is unknown.
+    assert.ok(!(error instanceof NoReplyError));
     return !error.message.includes("MARKER");
+  });
+});
+
+test("tells a lost reply from a request that was never sent", async () => {
+  const slow = pair({ timeoutMs: 20 });
+  await assert.rejects(slow.lata.request("a"), NoReplyError);
+  const { lata, far } = pair();
+  const asked = lata.request("a");
+  far.destroy();
+  await assert.rejects(asked, NoReplyError);
+  await assert.rejects(lata.request("a"), (error) => {
+    assert.ok(error instanceof LataError);
+    return !(error instanceof NoReplyError);
   });
 });
 

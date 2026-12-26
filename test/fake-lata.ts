@@ -10,29 +10,46 @@ import { Lata } from "../src/front/lata.ts";
 type Request = {
   id?: number;
   method: string;
-  params?: { name: string; arguments: Record<string, unknown>; id?: string };
+  params?: {
+    name: string;
+    arguments: Record<string, unknown>;
+    id?: string;
+    answer?: string;
+  };
 };
 
-/** How it answers a lookup. Tests can replace it. Undefined is an error. */
+type Result = object | undefined | Promise<object>;
+
+/** How it answers a lookup, and what the user chose. Undefined is an error. */
 export type Approval = {
-  get: (id: string) => object | undefined | Promise<object>;
+  get: (id: string) => Result;
+  answer: (id: string, answer: string) => Result;
 };
+
+/** What it does until a test replaces it. */
+const nothingWaiting = (): Approval => ({
+  get: () => ({ sealed: null }),
+  answer: () => ({ result: "gone" }),
+});
 
 /** Stands in for lata, with one tool that repeats what it is given. */
 export function serveFakeLata(
   input: Readable,
   output: Writable,
-  approval: Approval = { get: () => ({ sealed: null }) },
+  approval = nothingWaiting(),
 ) {
   const seen: Request[] = [];
   createInterface({ input }).on("line", async (line) => {
     const request = JSON.parse(line) as Request;
     seen.push(request);
     if (request.id === undefined) return;
-    const result =
-      request.method === "approval/get"
-        ? await approval.get(String(request.params?.id))
-        : answer(request);
+    const { id, answer: chosen } = request.params ?? {};
+    let result: Awaited<Result>;
+    if (request.method === "approval/get") {
+      result = await approval.get(String(id));
+    } else if (request.method === "approval/answer") {
+      result = await approval.answer(String(id), String(chosen));
+    } else result = answer(request);
     output.write(
       `${JSON.stringify({ jsonrpc: "2.0", id: request.id, result })}\n`,
     );
@@ -65,6 +82,6 @@ export function pair(options?: ConstructorParameters<typeof Lata>[1]) {
 
 export function fakeLata() {
   const { lata, far } = pair();
-  const approval: Approval = { get: () => ({ sealed: null }) };
+  const approval = nothingWaiting();
   return { lata, far, approval, seen: serveFakeLata(far, far, approval) };
 }

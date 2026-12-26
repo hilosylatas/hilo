@@ -22,6 +22,17 @@ export class LataError extends Error {
   override name = "LataError";
 }
 
+/**
+ * lata was sent the request, but what became of it isn't known. Anything that
+ * changes something may have happened.
+ */
+export class NoReplyError extends LataError {
+  override name = "NoReplyError";
+}
+
+/** What lata sent back. Without a result, it was an error. */
+type Reply = { result?: object | undefined };
+
 const toLine = (message: object) =>
   `${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`;
 
@@ -33,7 +44,7 @@ const toLine = (message: object) =>
 export class Lata {
   readonly #stream: Duplex;
   readonly #timeoutMs: number;
-  readonly #waiting = new Map<number, (result: object | undefined) => void>();
+  readonly #waiting = new Map<number, (reply: Reply | null) => void>();
   #lastId = 0;
   #chunks: Buffer[] = [];
   #length = 0;
@@ -49,7 +60,7 @@ export class Lata {
     stream.on("error", () => {});
     stream.once("end", () => stream.destroy());
     stream.once("close", () => {
-      for (const answer of this.#waiting.values()) answer(undefined);
+      for (const answer of this.#waiting.values()) answer(null);
       onClose();
     });
   }
@@ -79,13 +90,14 @@ export class Lata {
     }
     let timer: NodeJS.Timeout | undefined;
     try {
-      const result = await new Promise<object | undefined>((resolve) => {
-        timer = setTimeout(() => resolve(undefined), this.#timeoutMs);
+      const reply = await new Promise<Reply | null>((resolve) => {
+        timer = setTimeout(() => resolve(null), this.#timeoutMs);
         this.#waiting.set(id, resolve);
         this.#stream.write(line);
       });
-      if (!result) throw new LataError("lata didn't answer. Try again.");
-      return result;
+      if (!reply) throw new NoReplyError("lata didn't answer. Try again.");
+      if (!reply.result) throw new LataError("lata refused the request.");
+      return reply.result;
     } finally {
       clearTimeout(timer);
       this.#waiting.delete(id);
@@ -129,7 +141,7 @@ export class Lata {
     const answer = answerSchema.safeParse(message);
     if (!answer.success) return false;
     // Nobody is waiting any more if it took too long.
-    this.#waiting.get(answer.data.id)?.(answer.data.result);
+    this.#waiting.get(answer.data.id)?.({ result: answer.data.result });
     return true;
   }
 

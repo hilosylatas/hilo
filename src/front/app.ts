@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
 import { z } from "zod";
-import { type Lata, LataError } from "./lata.ts";
+import { type Lata, LataError, NoReplyError } from "./lata.ts";
 import { InvalidRequest, OAuth } from "./oauth.ts";
 import {
   approvalPage,
@@ -28,10 +28,14 @@ import { createTools } from "./tools.ts";
 
 const MAX_SIGN_IN_BYTES = 16 * 1024;
 const MAX_MCP_BYTES = 64 * 1024;
+/** An answer is a few keys and signatures. */
+const MAX_ANSWER_BYTES = 16 * 1024;
 const RECHECK_MS = 5_000;
 const APPROVAL_PATH = "/approval/";
 /** Strangers can cause these, and agents need the rest of lata's places. */
 const MAX_LOOKUPS = 4;
+/** Apart from lookups, or those could keep the user's answer out. */
+const MAX_ANSWERS = 2;
 /** Enough for a full batch on a slow phone connection. */
 const DELIVERY_MS = 60_000;
 
@@ -54,6 +58,14 @@ const lookupSchema = z.object({
   sealed: z.base64().nullable(),
   try_again: z.boolean().optional(),
 });
+/** What lata did with an answer. It may add more outcomes later. */
+const answerSchema = z.object({
+  result: z.string(),
+  count: z.number().int().optional(),
+  /** Shows the page that the result came from lata, not from hilo. */
+  proof: z.string().max(100).optional(),
+});
+const DONE = new Set(["approved", "cancelled", "paired"]);
 
 /** An answer other than success. The message is safe to send. */
 class HttpError extends Error {
@@ -210,6 +222,45 @@ export function createApp(options: {
     }
   };
 
+  let answers = 0;
+
+  /**
+   * Passes on what the user chose on that page. hilo doesn't read it, and lata
+   * trusts only what is signed or encrypted inside.
+   */
+  const takeAnswer = async (
+    request: IncomingMessage,
+    response: ServerResponse,
+    id: string,
+  ) => {
+    if (!approvalId.test(id)) throw new HttpError(404, "Not found.");
+    // A page can send this type to another site without asking first.
+    requireType(request, "text/plain");
+    // Before it counts, because a stranger could send it very slowly.
+    const body = await readBody(request, MAX_ANSWER_BYTES);
+    // Only if lata certainly didn't act on it.
+    const tryAgain = () => new HttpError(503, "Try again in a minute.");
+    // The texts may be approved, so the page must not say that nothing happened.
+    const unknown = () => new HttpError(504, "This may have gone through.");
+    if (answers >= MAX_ANSWERS) throw tryAgain();
+    answers += 1;
+    try {
+      const answer = body.toString();
+      const sent = await lata.request("approval/answer", { id, answer });
+      const { data } = answerSchema.safeParse(sent);
+      if (data?.result === "gone") throw new HttpError(404, "Not found.");
+      if (data?.result === "refused") throw new HttpError(403, "Refused.");
+      if (data?.result === "try_again") throw tryAgain();
+      if (!data || !DONE.has(data.result)) throw unknown();
+      sendJson(response, 200, data);
+    } catch (error) {
+      if (error instanceof NoReplyError) throw unknown();
+      throw error instanceof LataError ? tryAgain() : error;
+    } finally {
+      answers -= 1;
+    }
+  };
+
   const routes: Record<string, Route> = {
     "/mcp": { handle: serveMcp },
     [metadataPath]: { method: "GET", handle: resourceMetadata },
@@ -290,9 +341,15 @@ export function createApp(options: {
     },
   };
 
-  const findRoute = (path: string): Route | undefined => {
+  const findRoute = (path: string, method = "GET"): Route | undefined => {
     if (path.startsWith(APPROVAL_PATH)) {
       const id = path.slice(APPROVAL_PATH.length);
+      if (method === "POST") {
+        return {
+          anySite: true,
+          handle: (request, response) => takeAnswer(request, response, id),
+        };
+      }
       return {
         method: "GET",
         anySite: true,
@@ -313,7 +370,7 @@ export function createApp(options: {
         throw new HttpError(421, "Wrong host.");
       }
       const [path = "", ...rest] = (request.url ?? "").split("?");
-      const route = findRoute(path);
+      const route = findRoute(path, request.method);
       if (!route) throw new HttpError(404, "Not found.");
       page = route.page ?? false;
       if (route.anySite) {

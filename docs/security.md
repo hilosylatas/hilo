@@ -23,11 +23,21 @@ Such a program could also change hilo's data folder. If you suspect a break-in, 
 
 If you turn on [approval from a phone](https://github.com/hilosylatas/lata/blob/main/docs/design.md#approval-from-a-phone) in lata, the page you open gets the waiting texts through hilo, at `/approval/<id>`. This address needs no sign-in, so anyone can ask it for a batch. What protects the texts:
 
-- They are encrypted, and hilo doesn't have the key. The key is in the link that lata texts you, after the `#`, which browsers don't send to any server.
+- They are encrypted, and hilo doesn't have the key. If lata texts you a link, the key is in it, after the `#`, which browsers don't send to any server. If you paired your phone, the key is in the notification, encrypted to the phone.
 - The ID can't be guessed. It is a hash of the encrypted batch, so the page also notices if hilo sends anything else.
-- hilo can't approve anything. You approve by replying to lata's text.
+- hilo can't approve anything. You approve by replying to lata's text, or with a passkey if you [paired your phone](https://github.com/hilosylatas/lata/blob/main/docs/configuration.md#approve-from-your-phone).
 
-Someone could still send so many requests that the page can't load for a while. If that happens, approve on your Mac instead.
+The app on a paired phone sends your answer to the same address, and hilo passes it to lata. lata checks it:
+
+- **Approving** takes your passkey, whose signature covers that exact batch.
+- **Cancelling** doesn't take your passkey, only a proof made with the batch's key, which hilo doesn't have.
+- **Pairing** goes through here too, encrypted with a secret from the QR code on your Mac.
+
+So someone who broke into hilo couldn't approve or cancel anything, or pair their own phone. Nor could they make the app say "Approved", "Cancelled" or "Paired" when it isn't so, because lata signs those results with a key that hilo doesn't have.
+
+They could still lose or delay your answer, or say falsely that it failed or that nothing is waiting. If the app says anything but "Approved" or "Cancelled", check on your Mac with lata's `npm run outbox -- list`.
+
+Someone could still send so many requests that the page can't load, or your answer can't get through, for a while. If that happens, approve on your Mac instead.
 
 ## Messages as instructions
 
@@ -35,4 +45,6 @@ Texts are written by other people, and one could try to give your agent instruct
 
 ## If you lose a device
 
-If the device holds a passkey for hilo, run `npm run access -- reset` on the Mac. It ends every connection and forgets every passkey. Then [add a new passkey](setup.md#6-add-a-passkey) and connect your agents again.
+If you paired the device to approve texts, run `npm run phone -- remove` in the lata folder on the Mac. Resetting hilo doesn't do this, so the device could still approve texts.
+
+If the device holds a passkey for hilo, run `npm run access -- reset` in the hilo folder. It ends every connection and forgets every passkey. Then [add a new passkey](setup.md#6-add-a-passkey) and connect your agents again.
