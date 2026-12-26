@@ -1,3 +1,11 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)"
+          srcset="https://github.com/user-attachments/assets/ab285f4d-267e-44eb-b246-27c750a1e705">
+  <img alt="Hilos y Latas: two tin cans joined by a string"
+       src="https://github.com/user-attachments/assets/d7683f51-06af-4742-add7-e76fef70e9aa"
+       width="480">
+</picture>
+
 # hilo
 
 **hilo** is the "string" in **Hilos y Latas** ("strings and cans"). It makes [lata](https://github.com/hilosylatas/lata), the "can" which runs on your Mac, reachable by AI agents in the cloud.
