@@ -26,6 +26,8 @@ flowchart LR
 - The front end runs in a [sandbox](docs/security.md#the-sandbox), because strangers can reach it.
 - **lata** reads your messages and contacts, and decides what agents may see. hilo starts it and holds the only connection to it, so other programs on your Mac can't connect.
 
+If you [approve texts from your phone](docs/security.md#approving-texts-from-a-phone), hilo also carries what is waiting to your phone, and your answer back. It can't read the texts or approve them.
+
 **hilo lacks the keys to read your messages**. The relay still sees IP addresses, hostnames, timing and traffic sizes. Whoever controls the hostname's DNS could obtain another certificate and intercept traffic, though that would appear in public certificate logs. Using your own domain keeps that control with you.
 
 **hilo doesn't protect you from other programs on your Mac.** Any program running as you could [use Node's folder access](docs/security.md#other-programs-on-your-mac) to read your messages and contacts.

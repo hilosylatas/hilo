@@ -155,18 +155,121 @@ test("clients that stop reading can't pile up batches in memory", async (t) => {
   assert.deepEqual(logs, []);
 });
 
+/** Like the page, which is on another site. */
+const post = (body: string, type = "text/plain;charset=UTF-8") => ({
+  method: "POST",
+  headers: { "content-type": type, origin: "https://page.example.com" },
+  body,
+});
+
+test("passes on the user's answer unread, and says what lata did", async (t) => {
+  const app = await startApp(t);
+  const { send, approval, logs } = app;
+  const received: string[][] = [];
+  let result: object | undefined;
+  approval.answer = (...sent) => {
+    received.push(sent);
+    return result;
+  };
+  const text = 'anything "at all" 👋';
+  for (const [answer, status, body] of [
+    [
+      { result: "approved", count: 2, proof: "abc", more: 1 },
+      200,
+      { result: "approved", count: 2, proof: "abc" },
+    ],
+    [{ result: "cancelled", count: 1 }, 200, { result: "cancelled", count: 1 }],
+    [{ result: "paired" }, 200, { result: "paired" }],
+    [{ result: "refused" }, 403, null],
+    [{ result: "gone" }, 404, null],
+    [{ result: "try_again" }, 503, null],
+    [{ result: "new" }, 504, null],
+    [{}, 504, null],
+    // An error, which is also how an older lata answers.
+    [undefined, 503, null],
+  ] as const) {
+    result = answer;
+    const sent = await send(`/approval/${ID}`, post(text));
+    assert.equal(sent.status, status);
+    assert.ok(openToAnySite(sent));
+    if (body) assert.deepEqual(JSON.parse(sent.text), body);
+  }
+  assert.ok(received.every(([id, answer]) => id === ID && answer === text));
+  app.far.destroy();
+  assert.equal((await send(`/approval/${ID}`, post(text))).status, 503);
+  assert.deepEqual(logs, []);
+});
+
+test("says so if an answer may have gone through", async (t) => {
+  const { send, approval, seen, far } = await startApp(t);
+  // lata gets it, but stops before it replies.
+  approval.answer = () => {
+    far.destroy();
+    return new Promise(() => {});
+  };
+  const lost = await send(`/approval/${ID}`, post("x"));
+  assert.equal(lost.status, 504);
+  assert.ok(openToAnySite(lost));
+  assert.equal(seen.length, 1);
+  // This one certainly never left.
+  assert.equal((await send(`/approval/${ID}`, post("x"))).status, 503);
+  assert.equal(seen.length, 1);
+});
+
+test("refuses answers that can't be real before they reach lata", async (t) => {
+  const { send, seen } = await startApp(t);
+  const path = `/approval/${ID}`;
+  assert.equal((await send("/approval/short", post("x"))).status, 404);
+  assert.equal((await send(path, post("{}", "application/json"))).status, 415);
+  const large = await send(path, post("x".repeat(16 * 1024 + 1)));
+  assert.equal(large.status, 413);
+  assert.deepEqual(seen, []);
+});
+
+test("neither lookups nor slow strangers keep the user's answer out", async (t) => {
+  const app = await startApp(t);
+  const { send, port, approval, seen } = app;
+  const held = Promise.withResolvers<object>();
+  approval.get = () => held.promise;
+  const lookups = Array.from({ length: 4 }, () => send(`/approval/${ID}`));
+  await until(() => lookupsSeen(app) === 4);
+  for (let i = 0; i < 5; i++) {
+    const slow = connect(port, "127.0.0.1");
+    slow.on("error", () => {});
+    t.after(() => slow.destroy());
+    slow.write(
+      `POST /approval/${ID} HTTP/1.1\r\nHost: ${HOST}\r\nContent-Type: text/plain\r\nContent-Length: 100\r\n\r\nx`,
+    );
+  }
+  await sleep(50);
+  approval.answer = () => ({ result: "approved", count: 1 });
+  assert.equal((await send(`/approval/${ID}`, post("x"))).status, 200);
+
+  const answered = Promise.withResolvers<object>();
+  approval.answer = () => answered.promise;
+  const waiting = [1, 2].map(() => send(`/approval/${ID}`, post("x")));
+  const sent = () =>
+    seen.filter(({ method }) => method === "approval/answer").length;
+  await until(() => sent() === 3);
+  assert.equal((await send(`/approval/${ID}`, post("x"))).status, 503);
+  assert.equal(sent(), 3);
+  held.resolve({ sealed: null });
+  answered.resolve({ result: "gone" });
+  await Promise.all([...lookups, ...waiting]);
+});
+
 test("other sites can read only this answer", async (t) => {
   const { send } = await startApp(t);
-  const posted = await send(`/approval/${ID}`, { method: "POST" });
-  assert.equal(posted.status, 405);
-  assert.ok(openToAnySite(posted));
+  const put = await send(`/approval/${ID}`, { method: "PUT" });
+  assert.equal(put.status, 405);
+  assert.ok(openToAnySite(put));
   for (const path of ["/", "/approval", "/approve", "/mcp", "/enroll"]) {
     const { headers } = await send(path);
     assert.equal(headers["access-control-allow-origin"], undefined, path);
   }
 });
 
-test("agents can't look up a batch", async (t) => {
+test("agents can't look up a batch, or answer for the user", async (t) => {
   const app = await signedIn(t);
   const call = (method: string, params: object) =>
     app.send("/mcp", {
@@ -175,6 +278,8 @@ test("agents can't look up a batch", async (t) => {
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     });
   assert.match((await call("approval/get", { id: ID })).text, /"error"/);
+  const answer = { id: ID, answer: "x" };
+  assert.match((await call("approval/answer", answer)).text, /"error"/);
   assert.deepEqual(app.seen, []);
   // To lata, this is only a tool that doesn't exist.
   await call("tools/call", { name: "approval/get", arguments: { id: ID } });
