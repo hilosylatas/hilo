@@ -2,6 +2,14 @@
 
 Finish [setup](setup.md) first. To limit what agents see, read [Configuration](configuration.md).
 
+Run the `npm run access` commands below in the `hilo` folder on your Mac. They need the same `HILO_HOST` and `HILO_RELAY` as [setup](setup.md), and don't read them from the LaunchAgent, so set them first in each new terminal:
+
+```sh
+export HILO_HOST=mac.example.com HILO_RELAY=YOUR-APP.fly.dev:8443
+```
+
+If you set `HILO_DIR`, export that too.
+
 ## Claude
 
 In Claude's connector settings, add a custom connector and choose to use your own OAuth client:
