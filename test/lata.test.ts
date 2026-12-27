@@ -41,6 +41,14 @@ test("gives up on a slow answer, and ignores it if it comes later", async () => 
   assert.deepEqual(await next, { late: false });
 });
 
+test("a call without an answer isn't simply to be tried again", async () => {
+  const { lata } = pair({ timeoutMs: 20 });
+  await assert.rejects(
+    lata.request("tools/call"),
+    /may have gone through.*same request_id/,
+  );
+});
+
 test("an error from lata reaches agents without its details", async () => {
   const { lata, far } = pair();
   const asked = lata.request("a");

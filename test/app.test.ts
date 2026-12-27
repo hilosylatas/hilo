@@ -8,7 +8,8 @@ import {
   CLIENT_INFO_META_KEY,
   PROTOCOL_VERSION_META_KEY,
 } from "@modelcontextprotocol/server";
-import { HOST, untilClosed } from "./helpers.ts";
+import { NoReplyError } from "../src/front/lata.ts";
+import { HOST, until, untilClosed } from "./helpers.ts";
 import { callTool, newRequest, signedIn } from "./sign-in-helpers.ts";
 
 test("without a valid token, says where to sign in", async (t) => {
@@ -74,6 +75,65 @@ test("serves clients on the 2026-07-28 protocol", async (t) => {
   });
   assert.equal(answer.status, 200, answer.text);
   assert.match(answer.text, /hola/);
+});
+
+test("tells the agent, not only its client, when lata doesn't answer", async (t) => {
+  const { send, access, lata } = await signedIn(t);
+  t.mock.method(lata, "request", async () => {
+    throw new NoReplyError("Use the same request_id.");
+  });
+  const answer = await callTool(send, access);
+  assert.equal(answer.status, 200);
+  const data = /^data: (.*)$/m.exec(answer.text)?.[1] ?? answer.text;
+  assert.deepEqual(JSON.parse(data).result, {
+    isError: true,
+    content: [{ type: "text", text: "Use the same request_id." }],
+  });
+});
+
+test("slow calls by agents leave room for the user's phone", async (t) => {
+  const { send, access, approval, far, seen } = await signedIn(t);
+  const slow = Array.from({ length: 20 }, () =>
+    callTool(send, access, "never"),
+  );
+  let refused = 0;
+  for (const call of slow) {
+    void call.then(({ text }) => {
+      if (text.includes("Too many calls at once")) refused += 1;
+    });
+  }
+  await until(() => refused === 8);
+  assert.equal(seen.filter(({ method }) => method === "tools/call").length, 12);
+  // As many as app.ts lets the phone make at once, all waiting together.
+  const all = Promise.withResolvers<void>();
+  let waiting = 0;
+  const answerWith = (result: object) => async () => {
+    waiting += 1;
+    if (waiting === 8) all.resolve();
+    await all.promise;
+    return result;
+  };
+  approval.get = answerWith({ sealed: "aGk=" });
+  approval.answer = answerWith({ result: "cancelled", count: 1, proof: "x" });
+  approval.progress = answerWith({ result: "gone" });
+  const path = `/approval/${"A".repeat(43)}`;
+  const post = (to: string) =>
+    send(to, {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body: "{}",
+    });
+  const answers = await Promise.all([
+    ...Array.from({ length: 4 }, () => send(path)),
+    ...Array.from({ length: 2 }, () => post(path)),
+    ...Array.from({ length: 2 }, () => post(`${path}/progress`)),
+  ]);
+  for (const { status, text } of answers) assert.notEqual(status, 503, text);
+  assert.equal(answers[4]?.status, 200, answers[4]?.text);
+  // The places are free again once lata has answered, or stopped.
+  far.destroy();
+  await Promise.all(slow);
+  assert.match((await callTool(send, access)).text, /lata has stopped/);
 });
 
 test("refuses web pages, other hosts, and large or unknown requests", async (t) => {

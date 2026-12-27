@@ -35,7 +35,10 @@ const nothingWaiting = (): Approval => ({
   progress: () => ({ result: "gone" }),
 });
 
-/** Stands in for lata, with one tool that repeats what it is given. */
+/**
+ * Stands in for lata, with one tool that repeats what it is given. It never
+ * answers a call with the text "never".
+ */
 export function serveFakeLata(
   input: Readable,
   output: Writable,
@@ -46,6 +49,7 @@ export function serveFakeLata(
     const request = JSON.parse(line) as Request;
     seen.push(request);
     if (request.id === undefined) return;
+    if (request.params?.arguments?.text === "never") return;
     const { id, answer: chosen, question } = request.params ?? {};
     let result: Awaited<Result>;
     if (request.method === "approval/get") {

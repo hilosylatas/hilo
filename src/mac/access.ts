@@ -64,12 +64,16 @@ function addAgent(name = "", callback = ""): void {
 
 function removeAgent(id = ""): void {
   if (files.removeAgent(id)) {
-    console.log("Removed. Its access has ended.");
+    console.log(`Removed. Its access has ended. ${QUEUED}`);
     return;
   }
   console.error("No agent has that client ID. See npm run access -- list.");
   process.exitCode = 1;
 }
+
+/** lata doesn't know which agent asked for a text, or that its access ended. */
+const QUEUED =
+  "Texts that agents already asked to send can still go out. To cancel all that haven't, run this in the lata folder: npm run outbox -- stop";
 
 const [command, ...args] = process.argv.slice(2);
 switch (command) {
@@ -89,12 +93,14 @@ switch (command) {
     break;
   case "revoke":
     files.revokeGrants();
-    console.log("All connections ended. Each agent must ask for access again.");
+    console.log(
+      `All connections ended. Each agent must ask for access again. ${QUEUED}`,
+    );
     break;
   case "reset":
     files.forgetPasskeys();
     files.revokeGrants();
-    console.log("All connections ended, and all passkeys forgotten.");
+    console.log(`All connections ended, and all passkeys forgotten. ${QUEUED}`);
     break;
   default:
     console.error(USAGE);
