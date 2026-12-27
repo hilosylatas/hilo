@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
 import { z } from "zod";
-import { type Lata, LataError, NoReplyError } from "./lata.ts";
+import { type Lata, LataError, NoReplyError, RefusedError } from "./lata.ts";
 import { InvalidRequest, OAuth } from "./oauth.ts";
 import {
   approvalPage,
@@ -36,6 +36,8 @@ const APPROVAL_PATH = "/approval/";
 const MAX_LOOKUPS = 4;
 /** Apart from lookups, or those could keep the user's answer out. */
 const MAX_ANSWERS = 2;
+/** Apart from answers. The app asks often, and can leave some behind. */
+const MAX_QUESTIONS = 2;
 /** Enough for a full batch on a slow phone connection. */
 const DELIVERY_MS = 60_000;
 
@@ -66,6 +68,23 @@ const answerSchema = z.object({
   proof: z.string().max(100).optional(),
 });
 const DONE = new Set(["approved", "cancelled", "paired"]);
+/** What became of the approved texts so far. */
+const progressSchema = z.discriminatedUnion("result", [
+  z.object({
+    result: z.literal("progress"),
+    progress: z.object({
+      sent: z.number().int(),
+      failed: z.number().int(),
+      unclear: z.number().int(),
+      waiting: z.number().int(),
+      is_paused: z.boolean(),
+    }),
+    proof: z.string().max(100),
+  }),
+  // Not a 404, which is what a hilo without this says.
+  z.object({ result: z.literal("gone") }),
+]);
+const PROGRESS_PATH = "/progress";
 
 /** An answer other than success. The message is safe to send. */
 class HttpError extends Error {
@@ -261,6 +280,36 @@ export function createApp(options: {
     }
   };
 
+  let questions = 0;
+
+  /** Asks lata how sending goes, for the page. hilo doesn't read this either. */
+  const passQuestion = async (
+    request: IncomingMessage,
+    response: ServerResponse,
+    id: string,
+  ) => {
+    if (!approvalId.test(id)) throw new HttpError(404, "Not found.");
+    requireType(request, "text/plain");
+    const body = await readBody(request, MAX_ANSWER_BYTES);
+    const tryAgain = () => new HttpError(503, "Try again in a minute.");
+    if (questions >= MAX_QUESTIONS) throw tryAgain();
+    questions += 1;
+    try {
+      const question = body.toString();
+      const reply = await lata.request("approval/progress", { id, question });
+      const { data } = progressSchema.safeParse(reply);
+      if (!data) throw tryAgain();
+      sendJson(response, 200, data);
+    } catch (error) {
+      if (error instanceof RefusedError) {
+        throw new HttpError(501, "This needs a newer lata.");
+      }
+      throw error instanceof LataError ? tryAgain() : error;
+    } finally {
+      questions -= 1;
+    }
+  };
+
   const routes: Record<string, Route> = {
     "/mcp": { handle: serveMcp },
     [metadataPath]: { method: "GET", handle: resourceMetadata },
@@ -344,6 +393,13 @@ export function createApp(options: {
   const findRoute = (path: string, method = "GET"): Route | undefined => {
     if (path.startsWith(APPROVAL_PATH)) {
       const id = path.slice(APPROVAL_PATH.length);
+      if (method === "POST" && id.endsWith(PROGRESS_PATH)) {
+        const batch = id.slice(0, -PROGRESS_PATH.length);
+        return {
+          anySite: true,
+          handle: (request, response) => passQuestion(request, response, batch),
+        };
+      }
       if (method === "POST") {
         return {
           anySite: true,

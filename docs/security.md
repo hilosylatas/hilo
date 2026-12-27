@@ -35,9 +35,11 @@ The app on a paired phone sends your answer to the same address, and hilo passes
 
 So someone who broke into hilo couldn't approve or cancel anything, or pair their own phone. Nor could they make the app say "Approved", "Cancelled" or "Paired" when it isn't so, because lata signs those results with a key that hilo doesn't have.
 
-They could still lose or delay your answer, or say falsely that it failed or that nothing is waiting. If the app says anything but "Approved" or "Cancelled", check on your Mac with lata's `npm run outbox -- list`.
+While the approved texts go out, the app asks lata how it goes, the same way. lata signs that too. It holds only how many were sent, failed, are unclear or are still waiting, and whether sending is paused, without names, numbers or texts.
 
-Someone could still send so many requests that the page can't load, or your answer can't get through, for a while. If that happens, approve on your Mac instead.
+They could still lose or delay your answer, hide how sending went, or say falsely that it failed or that nothing is waiting. "Approved" confirms only your approval, not that the texts went out. Unless the app goes on to say "Sent", or says "Cancelled", check on your Mac with lata's `npm run outbox -- list`.
+
+Someone could still send so many requests that, for a while, the page can't load, your answer can't get through, or the app can't show how sending goes. If that happens, use your Mac instead: lata's `npm run outbox` command approves what is waiting, and `npm run outbox -- list` shows what is still being sent.
 
 ## Messages as instructions
 

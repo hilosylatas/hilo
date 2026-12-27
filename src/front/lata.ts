@@ -30,6 +30,11 @@ export class NoReplyError extends LataError {
   override name = "NoReplyError";
 }
 
+/** lata replied with an error, such as an older one that doesn't know a method. */
+export class RefusedError extends LataError {
+  override name = "RefusedError";
+}
+
 /** What lata sent back. Without a result, it was an error. */
 type Reply = { result?: object | undefined };
 
@@ -96,7 +101,7 @@ export class Lata {
         this.#stream.write(line);
       });
       if (!reply) throw new NoReplyError("lata didn't answer. Try again.");
-      if (!reply.result) throw new LataError("lata refused the request.");
+      if (!reply.result) throw new RefusedError("lata refused the request.");
       return reply.result;
     } finally {
       clearTimeout(timer);
