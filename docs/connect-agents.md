@@ -14,11 +14,11 @@ In Claude's connector settings, add a custom connector and choose to use your ow
 
 Claude then opens hilo's approval page. **Approve only a connection you started yourself.**
 
-Claude keeps its own copy of the tools' descriptions. After updating lata, open the connector's ••• menu and choose **Refresh Tools List**.
+Claude keeps its own copy of the tools' descriptions. After updating lata, or turning [sending](configuration.md#allowing-agents-to-send-messages) on or off, open the connector's ••• menu and choose **Refresh Tools List**.
 
 ## Other agents
 
-Any agent that supports MCP over HTTP should work if it lets you enter a client ID and secret. So far, hilo has been tested only with Claude. Agents that can only register themselves aren't supported.
+Any agent that supports MCP over HTTP should work if it lets you enter a client ID and secret. Agents that can only register themselves aren't supported.
 
 Find the agent's callback address (also called a redirect URI) in its documentation. Then give the agent a name, which the approval page will show:
 
@@ -53,8 +53,12 @@ npm run access -- revoke   # ends every connection
 npm run access -- reset    # also forgets every passkey, for example after losing a device
 ```
 
+If [agents can send](configuration.md#allowing-agents-to-send-messages), changing access doesn't cancel messages already queued to send. To cancel pending messages, run `npm run outbox -- stop` in the `lata` folder.
+
 ## Instruct your agent
 
 Texts are written by other people, so tell your agent to treat them as data, and limit what else it can do.
 
-An agent that polls on a schedule has to save `next_cursor` after each run and pass it to the next one.
+An agent that polls on a schedule must save `next_cursor` after each run and pass the last received value on the next call.
+
+If agents can send, give instructions on what they may answer by themselves. Sending messages is an asynchronous operation and may require approval or be delayed. To see whether the message was actually delivered the agent can check with `get_send_status`.

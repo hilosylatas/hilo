@@ -93,6 +93,7 @@ export async function startApp(t: TestContext, { claudeCode = false } = {}) {
     clock,
     secret,
     logs,
+    lata,
     ...fake,
     run,
     send,

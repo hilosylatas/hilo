@@ -100,7 +100,13 @@ export class Lata {
         this.#waiting.set(id, resolve);
         this.#stream.write(line);
       });
-      if (!reply) throw new NoReplyError("lata didn't answer. Try again.");
+      if (!reply) {
+        throw new NoReplyError(
+          method === "tools/call"
+            ? "lata didn't answer, but the call may have gone through. If you repeat it, change nothing, and above all use the same request_id if it has one. A new one could send a text twice."
+            : "lata didn't answer. Try again.",
+        );
+      }
       if (!reply.result) throw new RefusedError("lata refused the request.");
       return reply.result;
     } finally {

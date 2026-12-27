@@ -2,51 +2,74 @@
 
 ## What the relay can see
 
-The relay forwards encrypted connections and doesn't have the key to decrypt them. It still sees IP addresses, hostnames, timing and traffic sizes.
+The relay forwards encrypted connections and lacks the key to decrypt them. It still sees some metadata (IP addresses, hostnames, timing and traffic sizes).
 
-Whoever controls the hostname's DNS could obtain another certificate and intercept traffic, though that would appear in public certificate logs. Using your own domain keeps that control with you.
+The owner of the host DNS could obtain another certificate and intercept traffic (though you could monitor public certificate logs). Using your own domain keeps that control with you.
 
 ## The sandbox
 
-`npm run mac` starts the front end in a macOS sandbox ([sandbox/front.sb](../sandbox/front.sb)). It can read hilo's code and data folder, Node, and software that Homebrew installed, and connect out on port 443 and the relay's port. It can't read your other files, start programs or listen for connections, whatever access Node has. It reaches lata only through a pipe that hilo gives it.
+`npm run mac` starts the front end in a macOS sandbox ([sandbox/front.sb](../sandbox/front.sb)) via `sandbox-exec`. It can read `hilo`'s code and data folder, Node, and dependencies installed by Homebrew. It can connect out on port 443 and the relay port. It cannot read your other files, start programs, or listen for connections, regardless of other access granted to Node. Communication reaches `lata` only through a pipe that `hilo` gives it.
 
-- A sandbox can't limit connections by hostname. If someone broke into the front end, they could still send out what it can read, including any messages that lata's limits allow.
-- It uses `sandbox-exec`, which Apple has deprecated but still ships.
+> [!IMPORTANT]
+> The sandbox cannot limit connections by hostname. If someone were to break into the front end, they could still send out what is accessible through the sandbox, including any messages allowed by `lata`'s limits.
 
 ## Other programs on your Mac
 
-**hilo doesn't protect you from other programs on your Mac.** lata needs access to [two folders](https://github.com/hilosylatas/lata/blob/main/docs/setup.md#folder-access), your messages and your contacts, not your whole disk. macOS gives that access to Node, not to lata alone, so any program running as you could use that same Node to read them, even when hilo isn't running. A [signed app](https://github.com/hilosylatas/hilo/issues/14) would fix this.
+**`hilo` doesn't protect you from other programs on your Mac.** `lata` needs access to [two folders](https://github.com/hilosylatas/lata/blob/main/docs/setup.md#folder-access), your messages, and your contacts. macOS grants that access to `lata` through Node, so any program running as you could use that same Node executable to read them, even when `hilo` isn't running. If you allow agents to send messages, macOS grants control of Messages to Node, so such a program could use Node to send texts without `lata`'s limits. Node's permissions remain after you disable the flag in `lata` unless you also turn off the Node permission in System Settings > Privacy & Security > Automation. A [signed app](https://github.com/hilosylatas/hilo/issues/14) (future enhancement) would fix this.
 
-Such a program could also change hilo's data folder. If you suspect a break-in, `reset` isn't enough: stop hilo, delete the folder (`HILO_DIR`), and set up again with new keys.
+A rogue program on your computer could also change `hilo`'s data folder. If you suspect a break-in, `npm run access -- reset` isn't enough:
+
+1. Stop `hilo` (e.g., `launchctl bootout gui/$(id -u)/com.hilosylatas.hilo`)
+2. In the `lata` folder, run `npm run outbox -- stop` to cancel pending messages
+3. Check recipient (`npm run recipients -- list`) and sender (`npm run senders -- list`) lists and remove anyone you did not add
+4. Restart your MCP clients
+5. Run `npm run phone -- remove`, even if you never paired a phone
+6. Delete `hilo`'s LaunchAgent, and [create it again from the example](setup.md).
+7. Delete `hilo`'s folder (`HILO_DIR`), and set up again with new keys
+8. Then pair your phone again and restore other settings
+
+## Sending texts
+
+Agents cannot send through `hilo` unless you [turn it on](configuration.md#allowing-agents-to-send-messages). `lata` decides whether a message requires your approval, so breaking into the front end does not remove its control. However, an attacker in the sandbox can invoke `lata`. Without your approval, they could:
+
+- text anyone on your allowed recipients list
+- reply once to each person you know who wrote recently and hasn't been answered
+
+Both count toward the hourly limit (`LATA_SEND_PER_HOUR`), and those messages could contain anything that agents can read. They could also:
+
+- see, cancel or replace what agents asked to send through hilo
+- block traffic 
+
+An attacker in the sandbox cannot approve anything, or see or cancel what agents on the Mac are doing.
+
+Prompt injection through a text message could do some of these things, as well. See [tricking an agent](#messages-as-instructions).
+
+Ending an agent's access does not cancel texts it already asked to send. Run `npm run outbox -- stop` in the `lata` folder to cancel everything not sent yet.
 
 ## Approving texts from a phone
 
-If you turn on [approval from a phone](https://github.com/hilosylatas/lata/blob/main/docs/design.md#approval-from-a-phone) in lata, the page you open gets the waiting texts through hilo, at `/approval/<id>`. This address needs no sign-in, so anyone can ask it for a batch. What protects the texts:
+If you turn on [approval from a phone](https://github.com/hilosylatas/lata/blob/main/docs/design.md#approval-from-a-phone) in `lata`, the page you open gets the waiting texts through `hilo`, at `/approval/<id>`. The webpage does not require an account, but instead offers the following protection:
 
-- They are encrypted, and hilo doesn't have the key. If lata texts you a link, the key is in it, after the `#`, which browsers don't send to any server. If you paired your phone, the key is in the notification, encrypted to the phone.
-- The ID can't be guessed. It is a hash of the encrypted batch, so the page also notices if hilo sends anything else.
-- hilo can't approve anything. You approve by replying to lata's text, or with a passkey if you [paired your phone](https://github.com/hilosylatas/lata/blob/main/docs/configuration.md#approve-from-your-phone).
+- Every approval is encrypted and the viewer must provide the key. When `lata` sends you a push notification the key is in the notification, which itself is protected by Apple's encryption
+- Every approval has a unique identifier which is resistant to guessing. This identifier is a hash of the encrypted request, so the page can detect tampering
+- Each approval requires authentication using a passkey from a [paired phone](https://github.com/hilosylatas/lata/blob/main/docs/configuration.md#approve-from-your-phone) with a signature that covers only the specific approval
 
-The app on a paired phone sends your answer to the same address, and hilo passes it to lata. lata checks it:
+Cancelling does not require the passkey, though it does require the encryption key.
 
-- **Approving** takes your passkey, whose signature covers that exact batch.
-- **Cancelling** doesn't take your passkey, only a proof made with the batch's key, which hilo doesn't have.
-- **Pairing** goes through here too, encrypted with a secret from the QR code on your Mac.
-
-So someone who broke into hilo couldn't approve or cancel anything, or pair their own phone. Nor could they make the app say "Approved", "Cancelled" or "Paired" when it isn't so, because lata signs those results with a key that hilo doesn't have.
-
-While the approved texts go out, the app asks lata how it goes, the same way. lata signs that too. It holds only how many were sent, failed, are unclear or are still waiting, and whether sending is paused, without names, numbers or texts.
-
-They could still lose or delay your answer, hide how sending went, or say falsely that it failed or that nothing is waiting. "Approved" confirms only your approval, not that the texts went out. Unless the app goes on to say "Sent", or says "Cancelled", check on your Mac with lata's `npm run outbox -- list`.
-
-Someone could still send so many requests that, for a while, the page can't load, your answer can't get through, or the app can't show how sending goes. If that happens, use your Mac instead: lata's `npm run outbox` command approves what is waiting, and `npm run outbox -- list` shows what is still being sent.
+Someone who broke into `hilo`, or flooded it with requests, could still lose or delay your answer, hide how sending went, or say falsely that it failed or that nothing is waiting. "Approved" confirms only your approval, not that the messages went out. If in doubt, check on your Mac: in the `lata` folder, `npm run outbox -- list` shows what is waiting or still being sent, and `npm run outbox` can also approve or cancel it.
 
 ## Messages as instructions
 
-Texts are written by other people, and one could try to give your agent instructions. Tell your agent to treat them as data, and limit what else it can do. You can also [limit what it can read](configuration.md#choose-what-agents-can-read).
+Texts are written by other people, and someone could use them to try to give your agent instructions. Tell your agent to treat them as untrusted data, and limit what else it can do with them. You can also [limit what it can read](configuration.md#choosing-what-agents-can-read).
+
+Allowing agents to send on your behalf exposes more risk. Someone you know -- or someone using their phone -- could write a text to you in hopes of having an agent reply without your approval. `lata` limits who can receive replies and how often, but not the content of those replies. Only allow agents to read chats that you could stand to see leaked.
 
 ## If you lose a device
 
-If you paired the device to approve texts, run `npm run phone -- remove` in the lata folder on the Mac. Resetting hilo doesn't do this, so the device could still approve texts.
+This applies to any device that approves texts or holds a passkey for `hilo`, including a passkey that syncs to it.
 
-If the device holds a passkey for hilo, run `npm run access -- reset` in the hilo folder. It ends every connection and forgets every passkey. Then [add a new passkey](setup.md#6-add-a-passkey) and connect your agents again.
+1. If you paired it to approve texts, run `npm run phone -- remove` in the `lata` folder. Resetting `hilo` doesn't do this
+2. Run `npm run access -- reset` in the hilo folder
+3. If you allowed sending, also run `npm run outbox -- stop` in the `lata` folder
+4. Remove the device from your Apple Account
+5. [Add a new passkey](setup.md#6-add-a-passkey) and connect your agents again.

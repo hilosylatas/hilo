@@ -49,6 +49,7 @@ export const approvalPage = (options: {
   page(
     `Connect ${options.name}?`,
     `<p><strong>${escapeHtml(options.name)}</strong> is asking for access to <strong>${escapeHtml(options.host)}</strong>. Approving returns you to <strong>${escapeHtml(options.returnsTo)}</strong>.</p>
+<p>Access means reading your texts, within lata's limits. If you let agents send, it includes that too.</p>
 <p>Continue only if you started this yourself, just now. If someone sent you a link to this page, close it.</p>
 <button id="approve" data-host="${escapeHtml(options.host)}" data-challenge="${escapeHtml(options.challenge)}">Approve with passkey</button>`,
   );
