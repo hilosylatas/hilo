@@ -162,6 +162,14 @@ const post = (body: string, type = "text/plain;charset=UTF-8") => ({
   body,
 });
 
+const PROGRESS = {
+  sent: 1,
+  failed: 0,
+  unclear: 0,
+  waiting: 1,
+  is_paused: false,
+};
+
 test("passes on the user's answer unread, and says what lata did", async (t) => {
   const app = await startApp(t);
   const { send, approval, logs } = app;
@@ -214,6 +222,52 @@ test("says so if an answer may have gone through", async (t) => {
   // This one certainly never left.
   assert.equal((await send(`/approval/${ID}`, post("x"))).status, 503);
   assert.equal(seen.length, 1);
+});
+
+test("passes on questions about sending, and lata's reply", async (t) => {
+  const { send, approval, far } = await startApp(t);
+  const path = `/approval/${ID}/progress`;
+  const progress = { ...PROGRESS, more: 1 };
+  let result: object | undefined;
+  approval.progress = (id, question) => {
+    assert.equal(id, ID);
+    assert.equal(question, "anything");
+    return result;
+  };
+  const reply = { result: "progress", progress: PROGRESS, proof: "abc" };
+  for (const [lata, status, body] of [
+    [{ ...reply, progress }, 200, reply],
+    [{ result: "gone" }, 200, { result: "gone" }],
+    [{ result: "refused" }, 503, null],
+    [{ result: "try_again" }, 503, null],
+    [{ result: "progress" }, 503, null],
+    // An error, which is how a lata without this answers.
+    [undefined, 501, null],
+  ] as const) {
+    result = lata;
+    const sent = await send(path, post("anything"));
+    assert.equal(sent.status, status);
+    assert.ok(openToAnySite(sent));
+    if (body) assert.deepEqual(JSON.parse(sent.text), body);
+  }
+  assert.equal((await send(path)).status, 404);
+  assert.equal((await send("/approval/short/progress", post("x"))).status, 404);
+  far.destroy();
+  assert.equal((await send(path, post("anything"))).status, 503);
+});
+
+test("questions left behind don't keep the user's answer out", async (t) => {
+  const { send, approval, seen } = await startApp(t);
+  const held = Promise.withResolvers<object>();
+  approval.progress = () => held.promise;
+  approval.answer = () => ({ result: "approved", count: 1 });
+  const path = `/approval/${ID}/progress`;
+  const waiting = [1, 2].map(() => send(path, post("x")));
+  await until(() => seen.length === 2);
+  assert.equal((await send(path, post("x"))).status, 503);
+  assert.equal((await send(`/approval/${ID}`, post("x"))).status, 200);
+  held.resolve({ result: "gone" });
+  await Promise.all(waiting);
 });
 
 test("refuses answers that can't be real before they reach lata", async (t) => {

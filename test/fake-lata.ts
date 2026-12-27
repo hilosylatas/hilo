@@ -15,6 +15,7 @@ type Request = {
     arguments: Record<string, unknown>;
     id?: string;
     answer?: string;
+    question?: string;
   };
 };
 
@@ -24,12 +25,14 @@ type Result = object | undefined | Promise<object>;
 export type Approval = {
   get: (id: string) => Result;
   answer: (id: string, answer: string) => Result;
+  progress: (id: string, question: string) => Result;
 };
 
 /** What it does until a test replaces it. */
 const nothingWaiting = (): Approval => ({
   get: () => ({ sealed: null }),
   answer: () => ({ result: "gone" }),
+  progress: () => ({ result: "gone" }),
 });
 
 /** Stands in for lata, with one tool that repeats what it is given. */
@@ -43,12 +46,14 @@ export function serveFakeLata(
     const request = JSON.parse(line) as Request;
     seen.push(request);
     if (request.id === undefined) return;
-    const { id, answer: chosen } = request.params ?? {};
+    const { id, answer: chosen, question } = request.params ?? {};
     let result: Awaited<Result>;
     if (request.method === "approval/get") {
       result = await approval.get(String(id));
     } else if (request.method === "approval/answer") {
       result = await approval.answer(String(id), String(chosen));
+    } else if (request.method === "approval/progress") {
+      result = await approval.progress(String(id), String(question));
     } else result = answer(request);
     output.write(
       `${JSON.stringify({ jsonrpc: "2.0", id: request.id, result })}\n`,
