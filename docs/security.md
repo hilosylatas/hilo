@@ -69,7 +69,7 @@ Allowing agents to send on your behalf exposes more risk. Someone you know -- or
 This applies to any device that approves texts or holds a passkey for `hilo`, including a passkey that syncs to it.
 
 1. If you paired it to approve texts, run `npm run phone -- remove` in the `lata` folder. Resetting `hilo` doesn't do this
-2. Run `npm run access -- reset` in the hilo folder
+2. Run `npm run access -- reset` in the `hilo` folder, [with its settings](connect-agents.md)
 3. If you allowed sending, also run `npm run outbox -- stop` in the `lata` folder
 4. Remove the device from your Apple Account
 5. [Add a new passkey](setup.md#6-add-a-passkey) and connect your agents again.
