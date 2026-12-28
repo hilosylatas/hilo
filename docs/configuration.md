@@ -8,7 +8,7 @@
 - **Unknown senders** are always withheld. Agents see the arrival of a message, but not the message itself.
 - **History:** defaults to the last 7 days (`LATA_REMOTE_HISTORY_DAYS`).
 - **Calls:** defaults to 120 invocations per hour (`LATA_REMOTE_CALLS_PER_HOUR`).
-- Agents can't change filters, allowed senders or allowed recipients.
+- Agents can't change filters or allowed recipients. They can ask you to [allow a sender](https://github.com/hilosylatas/lata/blob/main/docs/configuration.md#allow-a-sender) who wrote recently, but only you can do it, on your phone or the Mac.
 
 ## Allowing agents to send messages
 
