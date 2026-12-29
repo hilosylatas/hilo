@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { globSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { TestContext } from "node:test";
 import { createApp } from "../src/front/app.ts";
 import { Grants } from "../src/front/grants.ts";
+import type { Translations } from "../src/front/i18n.ts";
+import en from "../src/front/locales/en.json" with { type: "json" };
 import { SignInFiles } from "../src/front/sign-in-files.ts";
 import { fakeLata } from "./fake-lata.ts";
 import { HOST, listen } from "./helpers.ts";
@@ -15,6 +17,14 @@ import { virtualPasskey } from "./virtual-passkey.ts";
 export const CALLBACK = "https://claude.ai/api/mcp/auth_callback";
 export const RESOURCE = `https://${HOST}/mcp`;
 export const ORIGIN = `https://${HOST}`;
+
+/** Every translation, also one that isn't used yet. */
+export const allTranslations: Translations = { en };
+for (const path of globSync("src/front/locales/*.json")) {
+  const name = basename(path, ".json");
+  if (name === "notes" || name === "en") continue;
+  allTranslations[name] = JSON.parse(readFileSync(path, "utf8"));
+}
 
 export type Answer = {
   status: number;
@@ -29,7 +39,15 @@ export type Send = (
 ) => Promise<Answer>;
 
 /** The app on a plain local server, with a clock the test controls. */
-export async function startApp(t: TestContext, { claudeCode = false } = {}) {
+export async function startApp(
+  t: TestContext,
+  options: {
+    claudeCode?: boolean;
+    languages?: string[];
+    translations?: Translations;
+  } = {},
+) {
+  const { claudeCode = false, languages = [], translations } = options;
   const dir = mkdtempSync(join(tmpdir(), "hilo-sign-in-"));
   t.after(() => rmSync(dir, { recursive: true }));
   const clock = { now: Date.now() };
@@ -47,7 +65,16 @@ export async function startApp(t: TestContext, { claudeCode = false } = {}) {
   }): Promise<Send> => {
     const log = (message: string) => logs.push(message);
     const server = createServer(
-      createApp({ host: HOST, files, lata, log, now, ...options }),
+      createApp({
+        host: HOST,
+        files,
+        lata,
+        log,
+        now,
+        languages,
+        ...(translations && { translations }),
+        ...options,
+      }),
     );
     t.after(() => {
       server.closeAllConnections();
@@ -103,8 +130,11 @@ export async function startApp(t: TestContext, { claudeCode = false } = {}) {
 }
 
 /** The app, with an agent that already has access. */
-export async function signedIn(t: TestContext) {
-  const app = await startApp(t);
+export async function signedIn(
+  t: TestContext,
+  options?: Parameters<typeof startApp>[1],
+) {
+  const app = await startApp(t, options);
   const grants = new Grants(app.files);
   const { access } = grants.create("claude", {
     created: Date.now(),

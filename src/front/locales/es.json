@@ -1,0 +1,36 @@
+{
+  "app": {
+    "failed": "Ocurrió un error."
+  },
+  "oauth": {
+    "claudeCodeName": "Claude Code, en este equipo",
+    "expired": "Esta página caducó. Empieza de nuevo.",
+    "invalidRequest": "Solicitud no válida.",
+    "linkExpired": "El enlace a esta página caducó o ya se usó. Ejecuta {{command}} de nuevo.",
+    "repeatedParameter": "Parámetro repetido.",
+    "unknownCallback": "Dirección de retorno desconocida.",
+    "unknownClient": "ID de cliente desconocido.",
+    "unknownPasskey": "hilo no reconoce esta llave de acceso."
+  },
+  "pages": {
+    "approvalAccess": "Con este acceso podrá leer tus mensajes, dentro de los límites de lata. Si autorizas a los agentes de IA a enviar mensajes, también podrá enviarlos.",
+    "approvalRequest": "{{name}} solicita acceso a {{host}}. Si apruebas, volverás a {{returnsTo}}.",
+    "approvalTitle": "¿Conectar {{name}}?",
+    "approvalWarning": "Continúa solo si tú iniciaste esta conexión hace un momento. Si alguien te envió un enlace a esta página, ciérrala.",
+    "approve": "Aprobar con llave de acceso",
+    "approved": "Aprobado. Volviendo al sitio anterior.",
+    "cancelled": "Se canceló el uso de la llave de acceso, o no se encontró ninguna.",
+    "enroll": "Añadir llave de acceso",
+    "enrollText": "Usarás esta llave de acceso para aprobar cada conexión nueva a tu Mac.",
+    "enrollTitle": "Añade una llave de acceso",
+    "enrolled": "Llave de acceso añadida. Puedes cerrar esta página.",
+    "errorTitle": "No funcionó",
+    "failed": "No funcionó. Revisa tu conexión a internet e inténtalo de nuevo.",
+    "noPasskeyText": "En tu Mac, ejecuta {{command}} en la carpeta de hilo y abre el enlace que aparece. Después, inicia la conexión de nuevo.",
+    "noPasskeyTitle": "Primero, añade una llave de acceso",
+    "unsupported": "Este navegador o dispositivo no puede usar una llave de acceso para hilo. Prueba con otro navegador o dispositivo."
+  },
+  "passkey": {
+    "unverified": "hilo no pudo verificar esta llave de acceso."
+  }
+}

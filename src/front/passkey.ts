@@ -3,6 +3,7 @@ import {
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
 import { z } from "zod";
+import { TextError } from "./i18n.ts";
 
 /** ES256, which most passkeys use, and RS256, for some Windows devices. */
 const ALGORITHMS = [-7, -257];
@@ -48,7 +49,7 @@ export type Passkey = z.infer<typeof passkeySchema>;
 export type Expected = { host: string; challenge: string };
 
 /** Its message is safe to show. The library's can repeat what was sent. */
-export class PasskeyError extends Error {}
+export class PasskeyError extends TextError {}
 
 const expectations = ({ host, challenge }: Expected) => ({
   expectedChallenge: challenge,
@@ -107,5 +108,5 @@ export async function verifyAssertion(
 }
 
 function refuse(): never {
-  throw new PasskeyError("hilo couldn't verify this passkey.");
+  throw new PasskeyError("passkey.unverified");
 }

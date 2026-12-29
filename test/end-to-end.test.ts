@@ -190,6 +190,7 @@ test("Claude signs in and calls lata, and the relay sees none of it", async (t) 
   const files = new SignInFiles(dir, HOST);
   const secret = files.createClientSecret();
   const app = createApp({
+    languages: [],
     host: HOST,
     files,
     lata: fakeLata().lata,

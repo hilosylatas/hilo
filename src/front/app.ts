@@ -7,8 +7,14 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
 import { z } from "zod";
+import {
+  createTexts,
+  TextError,
+  type Texts,
+  type Translations,
+} from "./i18n.ts";
 import { type Lata, LataError, NoReplyError, RefusedError } from "./lata.ts";
-import { InvalidRequest, OAuth } from "./oauth.ts";
+import { OAuth } from "./oauth.ts";
 import {
   approvalPage,
   enrollPage,
@@ -18,11 +24,7 @@ import {
   script,
   style,
 } from "./pages.ts";
-import {
-  assertionSchema,
-  PasskeyError,
-  registrationSchema,
-} from "./passkey.ts";
+import { assertionSchema, registrationSchema } from "./passkey.ts";
 import type { SignInFiles } from "./sign-in-files.ts";
 import { createTools } from "./tools.ts";
 
@@ -110,7 +112,11 @@ type Handler = (
 
 type Route = {
   method?: "GET" | "POST";
-  page?: boolean;
+  /**
+   * Shows errors to the user, in their language: on a page, or as JSON that the
+   * page's script shows.
+   */
+  signIn?: "page" | "script";
   /** Lets any site read the answer, including an error. */
   anySite?: boolean;
   handle: Handler;
@@ -122,15 +128,20 @@ export function createApp(options: {
   files: SignInFiles;
   lata: Lata;
   claudeCode: boolean;
+  /** The user's, the preferred one first. */
+  languages: string[];
   log: (message: string) => void;
   now?: () => number;
   recheckMs?: number;
   deliveryMs?: number;
+  /** For tests. */
+  translations?: Translations;
 }): RequestListener {
   const { host, files, lata, log } = options;
   const { recheckMs = RECHECK_MS, deliveryMs = DELIVERY_MS } = options;
   const origin = `https://${host}`;
   const oauth = new OAuth(options);
+  const texts = createTexts(options.languages, options.translations);
   const tools = createTools({ lata, log, maxBytes: MAX_MCP_BYTES });
   const metadataPath = "/.well-known/oauth-protected-resource";
 
@@ -320,7 +331,7 @@ export function createApp(options: {
     },
     "/authorize": {
       method: "GET",
-      page: true,
+      signIn: "page",
       handle: (_, response, query) => {
         const result = oauth.authorize(new URLSearchParams(query));
         if ("redirect" in result) {
@@ -328,15 +339,16 @@ export function createApp(options: {
           return response.end();
         }
         const enrolled = files.passkeys().length > 0;
-        sendPage(
-          response,
-          200,
-          enrolled ? approvalPage({ ...result, host }) : noPasskeyPage(),
-        );
+        if (!enrolled) return sendPage(response, 200, noPasskeyPage(texts));
+        const { label, returnsTo, challenge } = result;
+        const name = label ? texts.t(label) : result.name;
+        const shown = { name, returnsTo, host, challenge };
+        sendPage(response, 200, approvalPage(texts, shown));
       },
     },
     "/approve": {
       method: "POST",
+      signIn: "script",
       handle: async (request, response) => {
         const sent = await readJson(request, approveSchema);
         const params = new URLSearchParams(sent.request);
@@ -361,11 +373,12 @@ export function createApp(options: {
     },
     "/enroll": {
       method: "GET",
-      page: true,
-      handle: (_, response) => sendPage(response, 200, enrollPage()),
+      signIn: "page",
+      handle: (_, response) => sendPage(response, 200, enrollPage(texts)),
     },
     "/enroll/start": {
       method: "POST",
+      signIn: "script",
       handle: async (request, response) => {
         const sent = await readJson(request, startSchema);
         sendJson(response, 200, oauth.startEnrolling(sent.code));
@@ -373,6 +386,7 @@ export function createApp(options: {
     },
     "/enroll/finish": {
       method: "POST",
+      signIn: "script",
       handle: async (request, response) => {
         const sent = await readJson(request, finishSchema);
         const { code, challenge, registration } = sent;
@@ -416,7 +430,7 @@ export function createApp(options: {
   };
 
   return async (request, response) => {
-    let page = false;
+    let signIn: Route["signIn"];
     try {
       response.setHeader("cache-control", "no-store");
       response.setHeader("x-content-type-options", "nosniff");
@@ -428,7 +442,7 @@ export function createApp(options: {
       const [path = "", ...rest] = (request.url ?? "").split("?");
       const route = findRoute(path, request.method);
       if (!route) throw new HttpError(404, "Not found.");
-      page = route.page ?? false;
+      signIn = route.signIn;
       if (route.anySite) {
         response.setHeader("access-control-allow-origin", "*");
       }
@@ -450,8 +464,10 @@ export function createApp(options: {
       }
       // The rest of the request may never have been read.
       response.setHeader("connection", "close");
-      if (page) sendPage(response, status, errorPage(message));
-      else sendJson(response, status, { error: message });
+      const shown = signIn ? translate(error, texts) : message;
+      if (signIn === "page") {
+        sendPage(response, status, errorPage(texts, shown));
+      } else sendJson(response, status, { error: shown });
     } finally {
       request.resume();
     }
@@ -461,11 +477,15 @@ export function createApp(options: {
 function describe(error: unknown) {
   if (error instanceof HttpError) return error;
   const headers: Record<string, string> = {};
-  if (error instanceof InvalidRequest || error instanceof PasskeyError) {
+  if (error instanceof TextError) {
     return { status: 400, message: error.message, headers };
   }
   return { status: 500, message: "Something went wrong.", headers };
 }
+
+/** Only the pages' own errors have a translation. The rest are for programs. */
+const translate = (error: unknown, { t }: Texts) =>
+  error instanceof TextError ? t(error.key, error.values) : t("app.failed");
 
 function requireType(request: IncomingMessage, type: string): void {
   const sent = request.headers["content-type"]?.split(";")[0]?.trim();

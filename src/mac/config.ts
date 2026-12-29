@@ -26,6 +26,8 @@ const schema = z.object({
   HILO_ACME: z.enum(["staging", "production"]).default("staging"),
   HILO_CLAUDE_CODE: z.enum(["on", "off"]).default("off"),
   HILO_LATA: z.string().default(""),
+  /** From start.ts, not from the user, who sets LATA_LANGUAGE. */
+  HILO_LANGUAGES: z.string().default(""),
   HILO_DIR: z
     .string()
     .min(1)
@@ -83,6 +85,7 @@ export function loadConfig(env = process.env) {
     environment: parsed.HILO_ACME,
     dir,
     lata: parsed.HILO_LATA,
+    languages: parsed.HILO_LANGUAGES.split(","),
     claudeCode: parsed.HILO_CLAUDE_CODE === "on",
     keyPath: join(dir, "relay-key"),
     certificatePath: join(dir, parsed.HILO_ACME, `${parsed.HILO_HOST}.json`),

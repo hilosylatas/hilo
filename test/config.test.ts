@@ -65,6 +65,15 @@ test("finds the data folder's real path, and refuses a link", (t) => {
   assert.equal(relative, resolve("data"));
 });
 
+test("reads the languages that start.ts found", () => {
+  const { languages } = loadConfig({
+    HILO_HOST: "mac.example.test",
+    HILO_RELAY: "relay.example.test",
+    HILO_LANGUAGES: "es-MX,en-US",
+  });
+  assert.deepEqual(languages, ["es-MX", "en-US"]);
+});
+
 test("a failed save leaves nothing behind", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "hilo-save-"));
   t.after(() => rmSync(dir, { recursive: true }));

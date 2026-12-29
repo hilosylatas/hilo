@@ -14,8 +14,9 @@ import { loadConfigOrExit } from "./config.ts";
 
 const LATA_FD = 3;
 
-const { host, relay, environment, dir, claudeCode, keyPath, certificatePath } =
-  loadConfigOrExit();
+const config = loadConfigOrExit();
+const { host, relay, environment, dir, claudeCode, languages } = config;
+const { keyPath, certificatePath } = config;
 const log = (message: string) =>
   console.error(`${new Date().toISOString()} hilo: ${message}`);
 
@@ -52,7 +53,7 @@ try {
 }
 log("connected to lata");
 
-const app = createApp({ host, files, lata, claudeCode, log });
+const app = createApp({ host, files, lata, claudeCode, languages, log });
 const front = new Front(host, app);
 const certificates = new Certificates({
   path: certificatePath,

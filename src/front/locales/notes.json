@@ -1,0 +1,36 @@
+{
+  "app": {
+    "failed": "Any other problem, on a page of its own or below a button."
+  },
+  "oauth": {
+    "claudeCodeName": "Takes the place of {{name}} on the approval page, for the program Claude Code on the computer that shows the page. It must start with \"Claude Code\".",
+    "expired": "A problem on the approval page or the page for adding a passkey, after five minutes or if it was used already.",
+    "invalidRequest": "A problem on the approval page, if what it sent makes no sense. Rare.",
+    "linkExpired": "A problem on the page for adding a passkey. The link to it works once, for ten minutes. {{command}} is the command that makes a new one.",
+    "repeatedParameter": "A technical problem with the address that the agent opened. Rare.",
+    "unknownCallback": "The agent asked to return to an address that hilo doesn't know. It can mean a wrong setting, or an attack.",
+    "unknownClient": "hilo doesn't know the agent that wants to connect. The client ID is a setting that the user copies into the agent.",
+    "unknownPasskey": "A problem on the approval page. The device used a passkey that hilo doesn't have, such as one that was removed."
+  },
+  "pages": {
+    "approvalAccess": "Below the request. What the agent will be able to do. \"lata's limits\" are the limits that lata sets on which texts agents can read. Sending is a setting that is off unless the user turned it on.",
+    "approvalRequest": "The first sentence of the approval page. {{name}} is the agent, such as Claude. {{host}} is the address of the user's own Mac, such as mac.example.com. {{returnsTo}} is the site that opens after approving, such as claude.ai. All three are in bold.",
+    "approvalTitle": "The heading of the page where the user approves a new connection. {{name}} is the agent, such as Claude, that will be able to use lata.",
+    "approvalWarning": "The most important sentences on the page. They protect people who were tricked into opening it: an attacker could start a connection, then send them the link. It has to be clear that they must not approve then.",
+    "approve": "The button on the approval page. The device then asks for the passkey, such as with Face ID.",
+    "approved": "Below the button, for a moment, before the browser goes back to the agent's site.",
+    "cancelled": "Below the button. The user closed the device's own window for passkeys, or the device has no passkey for hilo. The browser doesn't say which.",
+    "enroll": "The button on the page for adding a passkey.",
+    "enrollText": "Below the heading \"Add a passkey\". The passkey is for approving agents that want to connect to lata on the user's Mac.",
+    "enrollTitle": "The heading of the page for adding a passkey.",
+    "enrolled": "Below the button, after the passkey was added.",
+    "errorTitle": "The heading of a page that shows a problem. The problem follows, such as \"This page has expired.\"",
+    "failed": "Below a button, if hilo couldn't be reached.",
+    "noPasskeyText": "Instead of the approval page, if the user has no passkey yet. {{command}} is a command for the terminal. It prints a link. \"Connect again\" means starting again in the agent, such as in Claude.",
+    "noPasskeyTitle": "The heading of that page.",
+    "unsupported": "Below a button, if the browser or device can't add or use a passkey, such as a browser inside another app, or a device without a screen lock. Trying again there won't help."
+  },
+  "passkey": {
+    "unverified": "A problem when approving or adding a passkey. The check of the passkey failed."
+  }
+}

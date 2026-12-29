@@ -6,6 +6,7 @@ import {
 } from "node:crypto";
 import { z } from "zod";
 import { ACCESS_MS, Grants, type Tokens } from "./grants.ts";
+import { type Key, TextError } from "./i18n.ts";
 import {
   type Assertion,
   type Registration,
@@ -19,7 +20,10 @@ const APPROVAL_MS = 5 * 60 * 1000;
 const CODE_MS = 60 * 1000;
 
 type Client = {
+  /** Signed with a request, and logged, so it never depends on the language. */
   name: string;
+  /** What the page calls it, if not by its name. */
+  label?: Key;
   /** Missing for a client that has no secret. */
   isSecret?: (secret: string) => boolean;
   isCallback: (uri: string) => boolean;
@@ -27,6 +31,9 @@ type Client = {
 
 export const CLIENT_ID = "claude";
 export const CLAUDE_CODE_ID = "claude-code";
+
+/** Prints a link for adding a passkey. */
+export const PASSKEY_COMMAND = "npm run access -- passkey";
 
 /** Claude's web, desktop and mobile apps. They all share this callback. */
 const claude = (files: SignInFiles): Client => ({
@@ -40,7 +47,8 @@ const claude = (files: SignInFiles): Client => ({
  * the computer whose browser approved it.
  */
 const claudeCode: Client = {
-  name: "Claude Code, on this computer",
+  name: "Claude Code",
+  label: "oauth.claudeCodeName",
   isCallback: (uri) => {
     const port =
       /^http:\/\/(?:localhost|127\.0\.0\.1):(\d{1,5})\/callback$/.exec(
@@ -76,10 +84,11 @@ type Code = {
 };
 
 /** The request is shown to the user or answered directly, never redirected. */
-export class InvalidRequest extends Error {}
+export class InvalidRequest extends TextError {}
 
 export type Authorization =
-  { redirect: string } | { name: string; returnsTo: string; challenge: string };
+  | { redirect: string }
+  | { name: string; label?: Key; returnsTo: string; challenge: string };
 
 export type TokenResponse = {
   status: number;
@@ -164,8 +173,10 @@ export class OAuth {
     const request = this.#parseRequest(params);
     if ("redirect" in request) return request;
     const challenge = this.#createChallenge("approve", request);
-    const { name, callback } = request;
-    return { name, returnsTo: new URL(callback).host, challenge };
+    const { client, name, callback } = request;
+    const label = this.#findClient(client)?.label;
+    const returnsTo = new URL(callback).host;
+    return { name, returnsTo, challenge, ...(label && { label }) };
   }
 
   /** Finishes an approval, and returns where to send the browser. */
@@ -175,13 +186,13 @@ export class OAuth {
     assertion: Assertion,
   ): Promise<string> {
     const request = this.#parseRequest(params);
-    if ("redirect" in request) throw new InvalidRequest("Invalid request.");
+    if ("redirect" in request) throw new InvalidRequest("oauth.invalidRequest");
     this.#checkChallenge(challenge, "approve", request);
     const findPasskey = () => {
       const passkeys = this.#files.passkeys();
       const passkey = passkeys.find(({ id }) => id === assertion.id);
       if (passkey) return passkey;
-      throw new InvalidRequest("hilo doesn't know this passkey.");
+      throw new InvalidRequest("oauth.unknownPasskey");
     };
     const expected = { host: this.#host, challenge };
     await verifyAssertion(assertion, findPasskey(), expected);
@@ -348,9 +359,9 @@ export class OAuth {
     const callback = single(params, "redirect_uri") ?? "";
     const known = this.#findClient(client);
     // Until both are known to be right, a redirect could go to an attacker.
-    if (!known) throw new InvalidRequest("Unknown client ID.");
+    if (!known) throw new InvalidRequest("oauth.unknownClient");
     if (!known.isCallback(callback)) {
-      throw new InvalidRequest("Unknown callback address.");
+      throw new InvalidRequest("oauth.unknownCallback");
     }
     for (const name of params.keys()) single(params, name);
     const state = single(params, "state");
@@ -382,9 +393,9 @@ export class OAuth {
 
   #checkEnrollCode(code: string): void {
     if (!this.#files.isEnrollCode(code)) {
-      throw new InvalidRequest(
-        "This link has expired or was already used. Run npm run access -- passkey again.",
-      );
+      throw new InvalidRequest("oauth.linkExpired", {
+        command: PASSKEY_COMMAND,
+      });
     }
   }
 
@@ -407,7 +418,7 @@ export class OAuth {
     // Compared as bytes, because one value can have several spellings.
     const used = this.#usedChallenges.has(bytes.toString("base64url"));
     if (!genuine || used || this.#now() >= start.readBigUInt64BE()) {
-      throw new InvalidRequest("This page has expired. Start again.");
+      throw new InvalidRequest("oauth.expired");
     }
   }
 
@@ -432,7 +443,7 @@ export class OAuth {
 /** Repeating a parameter could make two programs read it differently. */
 function single(params: URLSearchParams, name: string): string | null {
   const values = params.getAll(name);
-  if (values.length > 1) throw new InvalidRequest("Repeated parameter.");
+  if (values.length > 1) throw new InvalidRequest("oauth.repeatedParameter");
   return values[0] ?? null;
 }
 

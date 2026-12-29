@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import type { Key, Texts } from "./i18n.ts";
+import { PASSKEY_COMMAND } from "./oauth.ts";
 
 const asset = (name: string) =>
   readFileSync(new URL(`./assets/${name}`, import.meta.url), "utf8");
@@ -21,8 +23,26 @@ export const pageHeaders = {
   "x-frame-options": "DENY",
 };
 
-const page = (title: string, body: string) => `<!doctype html>
-<html lang="en">
+/** Escapes every part exactly once. Values are in bold, or in this element. */
+const sentence = (
+  texts: Texts,
+  key: Key,
+  values?: Record<string, string>,
+  element = "strong",
+) =>
+  texts
+    .sentence(key, values)
+    .map(({ text, value }) =>
+      value ? `<${element}>${escapeHtml(text)}</${element}>` : escapeHtml(text),
+    )
+    .join("");
+
+const page = (
+  { language }: Texts,
+  title: string,
+  body: string,
+) => `<!doctype html>
+<html lang="${language}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
@@ -40,32 +60,58 @@ ${body}
 </html>
 `;
 
-export const approvalPage = (options: {
-  name: string;
-  returnsTo: string;
-  host: string;
-  challenge: string;
-}) =>
+/** With what the script says afterwards, because it has no texts of its own. */
+const button = (
+  { t }: Texts,
+  id: string,
+  label: Key,
+  data: { done: Key; [name: string]: string },
+) => {
+  const { done, ...others } = data;
+  const attributes = Object.entries({
+    ...others,
+    done: t(done),
+    cancelled: t("pages.cancelled"),
+    failed: t("pages.failed"),
+    unsupported: t("pages.unsupported"),
+  }).map(([name, value]) => ` data-${name}="${escapeHtml(value)}"`);
+  return `<button id="${id}"${attributes.join("")}>${escapeHtml(t(label))}</button>`;
+};
+
+export const approvalPage = (
+  texts: Texts,
+  options: {
+    name: string;
+    returnsTo: string;
+    host: string;
+    challenge: string;
+  },
+) => {
+  const { name, returnsTo, host, challenge } = options;
+  return page(
+    texts,
+    texts.t("pages.approvalTitle", { name }),
+    `<p>${sentence(texts, "pages.approvalRequest", { name, host, returnsTo })}</p>
+<p>${sentence(texts, "pages.approvalAccess")}</p>
+<p>${sentence(texts, "pages.approvalWarning")}</p>
+${button(texts, "approve", "pages.approve", { done: "pages.approved", host, challenge })}`,
+  );
+};
+
+export const noPasskeyPage = (texts: Texts) =>
   page(
-    `Connect ${options.name}?`,
-    `<p><strong>${escapeHtml(options.name)}</strong> is asking for access to <strong>${escapeHtml(options.host)}</strong>. Approving returns you to <strong>${escapeHtml(options.returnsTo)}</strong>.</p>
-<p>Access means reading your texts, within lata's limits. If you let agents send, it includes that too.</p>
-<p>Continue only if you started this yourself, just now. If someone sent you a link to this page, close it.</p>
-<button id="approve" data-host="${escapeHtml(options.host)}" data-challenge="${escapeHtml(options.challenge)}">Approve with passkey</button>`,
+    texts,
+    texts.t("pages.noPasskeyTitle"),
+    `<p>${sentence(texts, "pages.noPasskeyText", { command: PASSKEY_COMMAND }, "code")}</p>`,
   );
 
-export const noPasskeyPage = () =>
+export const enrollPage = (texts: Texts) =>
   page(
-    "Add a passkey first",
-    "<p>On your Mac, run <code>npm run access -- passkey</code> in the hilo folder, and open the link it prints. Then connect again.</p>",
+    texts,
+    texts.t("pages.enrollTitle"),
+    `<p>${sentence(texts, "pages.enrollText")}</p>
+${button(texts, "enroll", "pages.enroll", { done: "pages.enrolled" })}`,
   );
 
-export const enrollPage = () =>
-  page(
-    "Add a passkey",
-    `<p>You will use this passkey to approve every new connection to your Mac.</p>
-<button id="enroll">Add passkey</button>`,
-  );
-
-export const errorPage = (message: string) =>
-  page("That didn't work", `<p>${escapeHtml(message)}</p>`);
+export const errorPage = (texts: Texts, message: string) =>
+  page(texts, texts.t("pages.errorTitle"), `<p>${escapeHtml(message)}</p>`);
