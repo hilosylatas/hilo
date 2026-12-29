@@ -1,0 +1,36 @@
+{
+  "app": {
+    "failed": "Something went wrong."
+  },
+  "oauth": {
+    "claudeCodeName": "Claude Code, on this computer",
+    "expired": "This page has expired. Start again.",
+    "invalidRequest": "Invalid request.",
+    "linkExpired": "This link has expired or was already used. Run {{command}} again.",
+    "repeatedParameter": "Repeated parameter.",
+    "unknownCallback": "Unknown callback address.",
+    "unknownClient": "Unknown client ID.",
+    "unknownPasskey": "hilo doesn't know this passkey."
+  },
+  "pages": {
+    "approvalAccess": "Access means reading your texts, within lata's limits. If you let agents send, it includes that too.",
+    "approvalRequest": "{{name}} is asking for access to {{host}}. Approving returns you to {{returnsTo}}.",
+    "approvalTitle": "Connect {{name}}?",
+    "approvalWarning": "Continue only if you started this yourself, just now. If someone sent you a link to this page, close it.",
+    "approve": "Approve with passkey",
+    "approved": "Approved. Taking you back.",
+    "cancelled": "The passkey was cancelled, or none was found.",
+    "enroll": "Add passkey",
+    "enrollText": "You will use this passkey to approve every new connection to your Mac.",
+    "enrollTitle": "Add a passkey",
+    "enrolled": "Passkey added. You can close this page.",
+    "errorTitle": "That didn't work",
+    "failed": "That didn't work. Check your connection, then try again.",
+    "noPasskeyText": "On your Mac, run {{command}} in the hilo folder, and open the link it prints. Then connect again.",
+    "noPasskeyTitle": "Add a passkey first",
+    "unsupported": "This browser or device can't use a passkey for hilo. Try another browser or device."
+  },
+  "passkey": {
+    "unverified": "hilo couldn't verify this passkey."
+  }
+}

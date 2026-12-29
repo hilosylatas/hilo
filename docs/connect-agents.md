@@ -10,6 +10,8 @@ export HILO_HOST=mac.example.com HILO_RELAY=YOUR-APP.fly.dev:8443
 
 If you set `HILO_DIR`, export that too.
 
+hilo's sign-in pages use the same language as lata: `LATA_LANGUAGE` in `hilo`'s LaunchAgent, or else your Mac's language. They are in English, Spanish, French and Simplified Chinese, and use English for any other language.
+
 ## Claude
 
 In Claude's connector settings, add a custom connector and choose to use your own OAuth client:

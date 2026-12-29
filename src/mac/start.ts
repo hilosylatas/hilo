@@ -7,6 +7,7 @@ import {
   orExit,
   realDataFolder,
 } from "./config.ts";
+import { userLanguages } from "./language.ts";
 import { sandboxed } from "./sandbox.ts";
 
 // Starts lata, and main.ts in its sandbox, and joins them with a pipe. Nothing
@@ -43,7 +44,12 @@ const lata = spawn(process.execPath, [NO_DEBUGGER, program], {
 const front = spawn(command, args, {
   cwd: "/",
   // It starts in another folder, and must use the path it is allowed.
-  env: { ...settings("HILO_"), HILO_DIR: dir },
+  env: {
+    ...settings("HILO_"),
+    HILO_DIR: dir,
+    // The sandbox keeps it from reading the Mac's settings.
+    HILO_LANGUAGES: userLanguages().join(),
+  },
   // Piped, because Node stops at once if its sandbox can't look at its output,
   // such as a log file. It also keeps the sandbox away from the terminal. The
   // fourth leads to lata.

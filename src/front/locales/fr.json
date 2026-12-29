@@ -1,0 +1,36 @@
+{
+  "app": {
+    "failed": "Une erreur s’est produite."
+  },
+  "oauth": {
+    "claudeCodeName": "Claude Code, sur cet ordinateur",
+    "expired": "Cette page a expiré. Recommencez.",
+    "invalidRequest": "Demande non valide.",
+    "linkExpired": "Le lien vers cette page a expiré ou a déjà été utilisé. Exécutez de nouveau {{command}}.",
+    "repeatedParameter": "Paramètre répété.",
+    "unknownCallback": "Adresse de retour inconnue.",
+    "unknownClient": "ID client inconnu.",
+    "unknownPasskey": "hilo ne reconnaît pas cette clé d’accès."
+  },
+  "pages": {
+    "approvalAccess": "Cet accès permet de lire vos messages, dans les limites de lata. Si vous autorisez les agents IA à envoyer des messages, il le permet aussi.",
+    "approvalRequest": "{{name}} demande l’accès à {{host}}. Si vous approuvez, vous reviendrez à {{returnsTo}}.",
+    "approvalTitle": "Connecter {{name}} ?",
+    "approvalWarning": "Continuez uniquement si vous venez de lancer vous-même cette connexion. Si quelqu’un vous a envoyé un lien vers cette page, fermez-la.",
+    "approve": "Approuver avec une clé d’accès",
+    "approved": "Approuvé. Retour au site précédent.",
+    "cancelled": "L’utilisation de la clé d’accès a été annulée, ou aucune n’a été trouvée.",
+    "enroll": "Ajouter une clé d’accès",
+    "enrollText": "Vous utiliserez cette clé d’accès pour approuver chaque nouvelle connexion à votre Mac.",
+    "enrollTitle": "Ajoutez une clé d’accès",
+    "enrolled": "Clé d’accès ajoutée. Vous pouvez fermer cette page.",
+    "errorTitle": "Cela n’a pas fonctionné",
+    "failed": "Cela n’a pas fonctionné. Vérifiez votre connexion à Internet, puis réessayez.",
+    "noPasskeyText": "Sur votre Mac, exécutez {{command}} dans le dossier de hilo, puis ouvrez le lien qui s’affiche. Relancez ensuite la connexion.",
+    "noPasskeyTitle": "Ajoutez d’abord une clé d’accès",
+    "unsupported": "Ce navigateur ou cet appareil ne peut pas utiliser de clé d’accès pour hilo. Essayez avec un autre navigateur ou un autre appareil."
+  },
+  "passkey": {
+    "unverified": "hilo n’a pas pu vérifier cette clé d’accès."
+  }
+}

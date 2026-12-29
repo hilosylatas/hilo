@@ -1,0 +1,36 @@
+{
+  "app": {
+    "failed": "出了点问题。"
+  },
+  "oauth": {
+    "claudeCodeName": "Claude Code（在这台电脑上）",
+    "expired": "此页面已过期。请重新开始。",
+    "invalidRequest": "请求无效。",
+    "linkExpired": "此页面的链接已过期或已被使用。请重新运行 {{command}}。",
+    "repeatedParameter": "参数重复。",
+    "unknownCallback": "未知的回调地址。",
+    "unknownClient": "未知的客户端 ID。",
+    "unknownPasskey": "hilo 无法识别此通行密钥。"
+  },
+  "pages": {
+    "approvalAccess": "获得访问权限后，它可以在 lata 的限制范围内读取你的信息。如果你允许 AI 智能体发送信息，它也可以发送。",
+    "approvalRequest": "{{name}} 请求访问 {{host}}。批准后，你将返回 {{returnsTo}}。",
+    "approvalTitle": "连接 {{name}} 吗？",
+    "approvalWarning": "只有在你自己刚刚发起了这次连接时，才能继续。如果这个页面的链接是别人发给你的，请关闭页面。",
+    "approve": "使用通行密钥批准",
+    "approved": "已批准。正在返回。",
+    "cancelled": "通行密钥的使用已取消，或未找到通行密钥。",
+    "enroll": "添加通行密钥",
+    "enrollText": "你将使用此通行密钥来批准每个到你的 Mac 的新连接。",
+    "enrollTitle": "添加通行密钥",
+    "enrolled": "已添加通行密钥。你可以关闭此页面。",
+    "errorTitle": "操作未成功",
+    "failed": "操作未成功。请检查网络连接，然后重试。",
+    "noPasskeyText": "在你的 Mac 上，在 hilo 文件夹中运行 {{command}}，然后打开显示的链接。之后，请重新连接。",
+    "noPasskeyTitle": "请先添加通行密钥",
+    "unsupported": "此浏览器或设备无法使用 hilo 的通行密钥。请换用其他浏览器或设备。"
+  },
+  "passkey": {
+    "unverified": "hilo 无法验证此通行密钥。"
+  }
+}
