@@ -16,10 +16,27 @@ const decode = (text) =>
   );
 
 /** Its message is from hilo, so it can be shown. The browser's own can't. */
-class HiloError extends Error {}
+class HiloError extends Error {
+  constructor({ error, command }) {
+    super(error);
+    this.command = command;
+  }
+}
 
 /** hilo couldn't be reached, or its answer didn't arrive whole. */
 class ConnectionError extends Error {}
+
+/** Shows the message, with any command in it as code. */
+function show({ message, command }) {
+  if (!command) {
+    status.textContent = message;
+    return;
+  }
+  const [before, after] = message.split(command);
+  const code = document.createElement("code");
+  code.textContent = command;
+  status.replaceChildren(before, code, after);
+}
 
 async function post(path, body) {
   let response;
@@ -34,7 +51,7 @@ async function post(path, body) {
   } catch (cause) {
     throw new ConnectionError("No answer from hilo", { cause });
   }
-  if (!response.ok) throw new HiloError(answer.error);
+  if (!response.ok) throw new HiloError(answer);
   return answer;
 }
 
@@ -102,7 +119,7 @@ for (const [selector, action] of [
       status.textContent = done;
     } catch (error) {
       button.disabled = false;
-      if (error instanceof HiloError) status.textContent = error.message;
+      if (error instanceof HiloError) show(error);
       else if (error.name === "NotAllowedError") status.textContent = cancelled;
       else {
         console.error(error);

@@ -84,6 +84,7 @@ test("the pages' script gets errors in the same language", async (t) => {
   const { send } = await startApp(t, { languages, translations });
   const code = await post(send, "/enroll/start", { code: "guess" });
   assert.equal(code.status, 400);
+  assert.equal(code.json().command, "npm run access -- passkey");
   assert.match(code.json().error, /^El enlace .*npm run access -- passkey/);
   for (const [body, headers, status] of [
     [{}, {}, 400],
