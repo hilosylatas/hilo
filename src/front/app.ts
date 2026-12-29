@@ -467,7 +467,12 @@ export function createApp(options: {
       const shown = signIn ? translate(error, texts) : message;
       if (signIn === "page") {
         sendPage(response, status, errorPage(texts, shown));
-      } else sendJson(response, status, { error: shown });
+      } else {
+        // So that the script can make it look like one.
+        const command =
+          error instanceof TextError ? error.values.command : undefined;
+        sendJson(response, status, { error: shown, command });
+      }
     } finally {
       request.resume();
     }

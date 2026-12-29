@@ -68,6 +68,20 @@ describe("in Chrome", { skip }, () => {
       assert.deepEqual(page.problems, []);
     });
 
+    test(`shows a command as code (${language})`, async (t) => {
+      const { page } = await open(t);
+      await page.go("/style.css");
+      await page.until(`location.pathname === "/style.css"`);
+      await page.go("/enroll#guess");
+      await page.click("#enroll");
+      const command = "npm run access -- passkey";
+      const expected = oauth.linkExpired?.replace("{{command}}", command);
+      assert.equal(await page.status(), expected);
+      const code = `document.querySelector("#status code").textContent`;
+      assert.equal(await page.evaluate(code), command);
+      assert.deepEqual(page.problems, []);
+    });
+
     test(`says so if the browser can't use a passkey (${language})`, async (t) => {
       const { page, files } = await openApproval(t);
       const newCode = () => `#${files.createEnrollCode()}`;
