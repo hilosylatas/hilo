@@ -23,10 +23,10 @@ A rogue program on your computer could also change `hilo`'s data folder. If you 
 2. In the `lata` folder, run `npm run outbox -- stop` to cancel pending messages
 3. Check recipient (`npm run recipients -- list`) and sender (`npm run senders -- list`) lists and remove anyone you did not add
 4. Restart your MCP clients
-5. Run `npm run phone -- remove`, even if you never paired a phone
+5. Run `npm run phone -- remove`, even if you never connected a phone
 6. Delete `hilo`'s LaunchAgent, and [create it again from the example](setup.md).
 7. Delete `hilo`'s folder (`HILO_DIR`), and set up again with new keys
-8. Then pair your phone again and restore other settings
+8. Then connect your phone again and restore other settings
 
 ## Sending texts
 
@@ -44,7 +44,7 @@ An attacker in the sandbox cannot approve anything, or see or cancel what agents
 
 Prompt injection through a text message could do some of these things, as well. See [tricking an agent](#messages-as-instructions).
 
-Ending an agent's access does not cancel texts it already asked to send. Run `npm run outbox -- stop` in the `lata` folder to cancel everything not sent yet.
+Revoking an agent's access does not cancel texts it already asked to send. Run `npm run outbox -- stop` in the `lata` folder to cancel everything not sent yet.
 
 ## Approving texts from a phone
 
@@ -52,9 +52,11 @@ If you turn on [approval from a phone](https://github.com/hilosylatas/lata/blob/
 
 - Every approval is encrypted and the viewer must provide the key. When `lata` sends you a push notification the key is in the notification, which itself is protected by Apple's encryption
 - Every approval has a unique identifier which is resistant to guessing. This identifier is a hash of the encrypted request, so the page can detect tampering
-- Each approval requires authentication using a passkey from a [paired phone](https://github.com/hilosylatas/lata/blob/main/docs/configuration.md#approve-from-your-phone) with a signature that covers only the specific approval
+- Each approval requires authentication using a passkey from a [connected phone](https://github.com/hilosylatas/lata/blob/main/docs/configuration.md#approve-from-your-phone) with a signature that covers only the specific approval
 
 Cancelling does not require the passkey, though it does require the encryption key.
+
+Disconnecting the phone in the app also goes through `hilo` without the passkey. It requires a key that `lata` sends the phone in an encrypted notification, and that can do nothing else. `lata` signs its confirmation, but someone who broke into `hilo` could drop the request and say falsely that the phone was already disconnected. The app then forgets the connection, while `lata` still trusts the phone and sends it requests that never arrive. The app tells you when it has no signed confirmation. To check, run `npm run phone -- status` in the `lata` folder, and `npm run phone -- remove` if it says that a phone is connected and you haven't connected another one since.
 
 Someone who broke into `hilo`, or flooded it with requests, could still lose or delay your answer, hide how sending went, or say falsely that it failed or that nothing is waiting. "Approved" confirms only your approval, not that the messages went out. If in doubt, check on your Mac: in the `lata` folder, `npm run outbox -- list` shows what is waiting or still being sent, and `npm run outbox` can also approve or cancel it.
 
@@ -68,7 +70,7 @@ Allowing agents to send on your behalf exposes more risk. Someone you know -- or
 
 This applies to any device that approves texts or holds a passkey for `hilo`, including a passkey that syncs to it.
 
-1. If you paired it to approve texts, run `npm run phone -- remove` in the `lata` folder. Resetting `hilo` doesn't do this
+1. If you connected it to approve texts, run `npm run phone -- remove` in the `lata` folder. Resetting `hilo` doesn't do this
 2. Run `npm run access -- reset` in the `hilo` folder, [with its settings](connect-agents.md)
 3. If you allowed sending, also run `npm run outbox -- stop` in the `lata` folder
 4. Remove the device from your Apple Account
