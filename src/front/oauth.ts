@@ -133,7 +133,7 @@ export class OAuth {
       // Other agents' IDs are never reused, so theirs can't come back.
       this.#grants.revokeClient(CLAUDE_CODE_ID);
     } catch {
-      this.#log("could not read the approved connections");
+      this.#log("could not read which agents have access");
     }
   }
 

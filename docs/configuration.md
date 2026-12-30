@@ -33,6 +33,6 @@ To turn sending off, remove `LATA_SEND` from `hilo`'s LaunchAgent and [load it a
 | `HILO_LATA` | Your clone of lata |
 | `LATA_LANGUAGE` | The language of hilo's [sign-in pages](connect-agents.md) and of lata. Default is your Mac's |
 | Other `LATA_*` | Passed to lata only. See [what agents can read](#choosing-what-agents-can-read) |
-| `HILO_DIR` | Where keys, passkeys and approved connections are stored. Default `~/Library/Application Support/hilo` |
+| `HILO_DIR` | Where keys, passkeys and the access you granted to agents are stored. Default `~/Library/Application Support/hilo` |
 
 The relay's variables are in `fly.toml`, plus the `HILO_ROUTES` secret. The protocol is in [protocol.md](protocol.md).

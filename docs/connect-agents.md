@@ -51,15 +51,15 @@ Claude Code connects without a secret, so this is off by default. Turn it on onl
 claude mcp add --transport http --client-id claude-code hilo https://mac.example.com/mcp
 ```
 
-Starting hilo without the setting ends Claude Code's access.
+Starting hilo without the setting revokes Claude Code's access.
 
-## See or end access
+## View or revoke access
 
 Run these on the Mac. They take effect at once.
 
 ```sh
 npm run access -- list
-npm run access -- revoke   # ends every connection
+npm run access -- revoke   # revokes every agent's access
 npm run access -- reset    # also forgets every passkey, for example after losing a device
 ```
 

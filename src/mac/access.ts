@@ -6,12 +6,12 @@ import { loadConfigOrExit } from "./config.ts";
 const USAGE = `Usage: npm run access -- <command>
 
   passkey  Print a link for adding a passkey. It works once, for 10 minutes
-  list     Show passkeys, agents and approved connections
+  list     Show passkeys, agents, and the access you granted
   add-agent <name> <callback address>
            Let an agent other than Claude ask for access, and print its secret
   remove-agent <client ID>
-           Remove an agent, and end its access
-  revoke   End all approved connections
+           Remove an agent, and revoke its access
+  revoke   Revoke the access of every agent
   reset    Do that, and forget all passkeys too, for example after losing a device`;
 
 // A damaged file, for example.
@@ -26,7 +26,6 @@ const date = (time: number) => new Date(time).toLocaleString();
 
 function list(): void {
   const passkeys = files.passkeys();
-  const grants = readGrants(files);
   const agents = files.agents();
   const names = new Map([
     [CLIENT_ID, "Claude"],
@@ -39,11 +38,12 @@ function list(): void {
   for (const { id, name, callback } of agents) {
     console.log(`  ${name}, client ID ${id}, returns to ${callback}`);
   }
-  console.log(`Approved connections: ${grants.length || "none"}`);
+  // Removing an agent leaves its grants in the file, but they no longer work.
+  const grants = readGrants(files).filter(({ client }) => names.has(client));
+  console.log(`Access granted: ${grants.length || "none"}`);
   for (const { client, created, refreshed } of grants) {
-    const name = names.get(client) ?? "Removed agent";
     console.log(
-      `  ${name}, approved ${date(created)}, last renewed ${date(refreshed)}`,
+      `  ${names.get(client)}, approved ${date(created)}, last renewed ${date(refreshed)}`,
     );
   }
 }
@@ -64,14 +64,14 @@ function addAgent(name = "", callback = ""): void {
 
 function removeAgent(id = ""): void {
   if (files.removeAgent(id)) {
-    console.log(`Removed. Its access has ended. ${QUEUED}`);
+    console.log(`Removed. Its access is revoked. ${QUEUED}`);
     return;
   }
   console.error("No agent has that client ID. See npm run access -- list.");
   process.exitCode = 1;
 }
 
-/** lata doesn't know which agent asked for a text, or that its access ended. */
+/** lata doesn't know which agent asked for a text, or that its access was revoked. */
 const QUEUED =
   "Texts that agents already asked to send can still go out. To cancel all that haven't, run this in the lata folder: npm run outbox -- stop";
 
@@ -94,13 +94,13 @@ switch (command) {
   case "revoke":
     files.revokeGrants();
     console.log(
-      `All connections ended. Each agent must ask for access again. ${QUEUED}`,
+      `All access revoked. Each agent must ask for it again. ${QUEUED}`,
     );
     break;
   case "reset":
     files.forgetPasskeys();
     files.revokeGrants();
-    console.log(`All connections ended, and all passkeys forgotten. ${QUEUED}`);
+    console.log(`All access revoked, and all passkeys forgotten. ${QUEUED}`);
     break;
   default:
     console.error(USAGE);
