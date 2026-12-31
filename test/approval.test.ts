@@ -187,7 +187,7 @@ test("passes on the user's answer unread, and says what lata did", async (t) => 
       { result: "approved", count: 2, proof: "abc" },
     ],
     [{ result: "cancelled", count: 1 }, 200, { result: "cancelled", count: 1 }],
-    [{ result: "paired" }, 200, { result: "paired" }],
+    [{ result: "waiting" }, 200, { result: "waiting" }],
     [{ result: "refused" }, 403, null],
     [{ result: "gone" }, 404, null],
     [{ result: "try_again" }, 503, null],

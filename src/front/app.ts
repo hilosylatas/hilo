@@ -69,7 +69,11 @@ const answerSchema = z.object({
   /** Shows the page that the result came from lata, not from hilo. */
   proof: z.string().max(100).optional(),
 });
-const DONE = new Set(["approved", "cancelled", "paired"]);
+/**
+ * lata took the answer. That doesn't always finish it: "waiting" is a phone that
+ * the user still has to confirm on the Mac.
+ */
+const ACCEPTED = new Set(["approved", "cancelled", "waiting"]);
 /** What became of the approved texts so far. */
 const progressSchema = z.discriminatedUnion("result", [
   z.object({
@@ -281,7 +285,7 @@ export function createApp(options: {
       if (data?.result === "gone") throw new HttpError(404, "Not found.");
       if (data?.result === "refused") throw new HttpError(403, "Refused.");
       if (data?.result === "try_again") throw tryAgain();
-      if (!data || !DONE.has(data.result)) throw unknown();
+      if (!data || !ACCEPTED.has(data.result)) throw unknown();
       sendJson(response, 200, data);
     } catch (error) {
       if (error instanceof NoReplyError) throw unknown();
