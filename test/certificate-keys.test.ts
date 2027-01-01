@@ -15,6 +15,7 @@ import { requestCertificate } from "../src/front/acme.ts";
 import {
   CertificateKeys,
   publicKeyHash,
+  readKeyFile,
 } from "../src/front/certificate-keys.ts";
 import { HOST, selfSigned } from "./helpers.ts";
 
@@ -30,14 +31,16 @@ function setUp(t: TestContext) {
   const log = (message: string) => logs.push(message);
   const path = join(dir, "staging", "host.keys.json");
   const certificatePath = join(dir, "host.json");
+  const watchPath = join(dir, "staging", "host.watch.json");
   const now = () => clock.now;
   return {
     dir,
     path,
+    watchPath,
     certificatePath,
     clock,
     logs,
-    keys: new CertificateKeys({ path, certificatePath, log, now }),
+    keys: new CertificateKeys({ path, certificatePath, watchPath, log, now }),
     saved: () => JSON.parse(readFileSync(path, "utf8")),
   };
 }
@@ -63,7 +66,7 @@ test("starts with the key of the certificate in use", (t) => {
   const { keys, certificatePath, saved, path } = setUp(t);
   const certificate = selfSigned();
   writeFileSync(certificatePath, JSON.stringify(certificate));
-  keys.start();
+  keys.read();
   const file = saved();
   assert.equal(file.since, NOW);
   assert.deepEqual(
@@ -76,17 +79,17 @@ test("starts with the key of the certificate in use", (t) => {
 
 test("an empty list is not a new start", (t) => {
   const { keys, clock, certificatePath, saved } = setUp(t);
-  keys.start();
+  keys.read();
   assert.deepEqual(saved(), { since: NOW, keys: [] });
   writeFileSync(certificatePath, JSON.stringify(selfSigned()));
   clock.now += DAY_MS;
-  keys.start();
+  keys.read();
   assert.deepEqual(saved(), { since: NOW, keys: [] });
 });
 
 test("keeps every key", (t) => {
   const { keys, clock, saved, logs } = setUp(t);
-  keys.start();
+  keys.read();
   keys.add(A);
   clock.now += 1000 * DAY_MS;
   keys.add(B);
@@ -102,7 +105,7 @@ test("keeps every key", (t) => {
 
 test("says so when it starts a list again", (t) => {
   const { keys, path, clock, saved, logs } = setUp(t);
-  keys.start();
+  keys.read();
   keys.add(A);
   rmSync(path);
   clock.now += DAY_MS;
@@ -110,20 +113,65 @@ test("says so when it starts a list again", (t) => {
   assert.equal(saved().since, NOW + DAY_MS);
   assert.equal(logs.length, 2);
   rmSync(path);
-  keys.start();
+  keys.read();
   assert.equal(logs.length, 3);
   for (const line of logs) assert.match(line, /started a new list/);
 });
 
-test("never replaces a damaged list", (t) => {
-  const { keys, dir, path } = setUp(t);
+test("replaces a damaged list, and trusts nothing from before it", (t) => {
+  const { keys, dir, path, certificatePath, clock, saved, logs } = setUp(t);
+  const certificate = selfSigned();
+  writeFileSync(certificatePath, JSON.stringify(certificate));
   mkdirSync(join(dir, "staging"));
   for (const content of ["", "{}", '{"since":1,"keys":[{"hash":"x"}]}']) {
+    clock.now += 1;
     writeFileSync(path, content);
-    assert.throws(() => keys.start(), /damaged/);
-    assert.throws(() => keys.add(A), /damaged/);
-    assert.equal(readFileSync(path, "utf8"), content);
+    keys.add(A);
+    assert.equal(saved().since, 0);
+    assert.deepEqual(
+      saved().keys.map(({ hash }: { hash: string }) => hash),
+      [publicKeyHash(certificate.cert), A],
+    );
+    const copy = `${path}.damaged-${clock.now}`;
+    assert.equal(readFileSync(copy, "utf8"), content);
+    assert.ok(logs.at(-1)?.includes(copy));
   }
+});
+
+test("a list that went missing after a check was lost", (t) => {
+  const { keys, path, watchPath, saved, logs } = setUp(t);
+  keys.read();
+  writeFileSync(watchPath, "{}");
+  rmSync(path);
+  keys.read();
+  assert.equal(saved().since, 0);
+  assert.match(logs.at(-1) ?? "", /was lost/);
+});
+
+test("a list from the future trusts nothing from before it", (t) => {
+  const { keys, path, clock, saved, logs } = setUp(t);
+  keys.add(A);
+  // A small correction doesn't matter.
+  clock.now -= 60_000;
+  assert.equal(keys.read().since, NOW);
+  clock.now -= 30 * DAY_MS;
+  const shown = readKeyFile(path, clock.now);
+  assert.ok(typeof shown !== "string" && shown.since === 0);
+  assert.equal(keys.read().since, 0);
+  assert.match(logs.at(-1) ?? "", /in the future/);
+  // Also once that time has come.
+  clock.now += 60 * DAY_MS;
+  assert.equal(keys.read().since, 0);
+  assert.equal(saved().keys.length, 1);
+});
+
+test("remembers when the logs were first checked", (t) => {
+  const { keys, clock, saved } = setUp(t);
+  keys.markChecked();
+  clock.now += DAY_MS;
+  keys.markChecked();
+  keys.add(A);
+  assert.equal(saved().first_checked, NOW);
 });
 
 test("orders nothing if the key can't be recorded", async (t) => {

@@ -72,6 +72,18 @@ export function lataProgram(folder: string): string {
   return program;
 }
 
+function certificatePaths(dir: string, environment: string, host: string) {
+  const path = (end: string) => join(dir, environment, `${host}${end}`);
+  return {
+    certificate: path(".json"),
+    keys: path(".keys.json"),
+    /** What the front end found in the logs. The commands only read it. */
+    watch: path(".watch.json"),
+    /** What the user decided about it. Only the commands write it. */
+    accepted: path(".accepted.json"),
+  };
+}
+
 export function loadConfig(env = process.env) {
   const result = schema.safeParse(env);
   if (!result.success) {
@@ -88,11 +100,9 @@ export function loadConfig(env = process.env) {
     languages: parsed.HILO_LANGUAGES.split(","),
     claudeCode: parsed.HILO_CLAUDE_CODE === "on",
     keyPath: join(dir, "relay-key"),
-    certificatePath: join(dir, parsed.HILO_ACME, `${parsed.HILO_HOST}.json`),
-    certificateKeysPath: join(
-      dir,
-      parsed.HILO_ACME,
-      `${parsed.HILO_HOST}.keys.json`,
-    ),
+    certificatePaths: certificatePaths(dir, parsed.HILO_ACME, parsed.HILO_HOST),
+    /** Only production certificates are in the public logs. */
+    productionPaths: certificatePaths(dir, "production", parsed.HILO_HOST),
+    sslmateKeyPath: join(dir, "sslmate-key"),
   };
 }

@@ -13,6 +13,7 @@
     "mac": "node --disable-sigusr1 src/mac/start.ts",
     "setup": "node src/mac/setup.ts",
     "access": "node src/mac/access.ts",
+    "certificates": "node src/mac/certificates.ts",
     "test": "node --test \"test/**/*.test.ts\"",
     "translations": "node test/translations.ts",
     "typecheck": "tsc --noEmit",

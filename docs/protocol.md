@@ -60,4 +60,4 @@ The relay also limits open connections per IP, per hostname and in total. It clo
 
 Hostnames, IP addresses, timing and byte counts. Its logs contain nothing else.
 
-A relay operator who also controls the hostname's DNS could obtain another certificate and intercept traffic. That is an active attack, visible in public certificate logs. This protocol doesn't prevent it.
+A relay operator who also controls the hostname's DNS could obtain another certificate and intercept traffic. That is an active attack, visible in public certificate logs, which the Mac side [checks](privacy-and-security.md#checking-for-other-certificates). This protocol doesn't prevent it.

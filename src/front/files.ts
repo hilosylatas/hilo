@@ -28,6 +28,26 @@ export function parseFile<T>(content: string, schema: z.ZodType<T>): T {
 }
 
 /**
+ * Corrections to the Mac's clock can be this large without meaning that a saved
+ * time was wrong.
+ */
+export const CLOCK_SLACK_MS = 5 * 60 * 1000;
+
+/** For files that hilo can do without, or start again. */
+export function readSaved<T>(
+  path: string,
+  schema: z.ZodType<T>,
+): T | "missing" | "damaged" {
+  const content = readIfExists(path);
+  if (content === undefined) return "missing";
+  try {
+    return schema.parse(JSON.parse(content));
+  } catch {
+    return "damaged";
+  }
+}
+
+/**
  * Writes a file only this user can read, without ever leaving half a file. The
  * temporary name can't be guessed or reused, so nobody can plant a link there.
  */
