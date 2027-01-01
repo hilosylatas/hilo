@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import acme from "acme-client";
+import { publicKeyHash } from "./certificate-keys.ts";
 import { readIfExists, writePrivate } from "./files.ts";
 import type { KeyAndCertificate } from "./front.ts";
 
@@ -43,11 +44,14 @@ export async function requestCertificate(options: {
   dir: string;
   environment: AcmeEnvironment;
   host: string;
+  /** Called before anything is ordered. If it throws, nothing is. */
+  recordKey: (hash: string) => void;
   answerChallenge: (certificate: KeyAndCertificate) => () => void;
   /** The library can't be interrupted, but this stops it before it answers. */
   signal: AbortSignal;
 }): Promise<KeyAndCertificate> {
-  const { dir, environment, host, answerChallenge, signal } = options;
+  const { dir, environment, host, recordKey, answerChallenge, signal } =
+    options;
   const accountKey = readIfExists(accountKeyPath(dir, environment));
   if (!accountKey) {
     throw new Error(`No ${environment} account. Run npm run setup first.`);
@@ -56,6 +60,7 @@ export async function requestCertificate(options: {
     { altNames: [host] },
     await acme.crypto.createPrivateEcdsaKey(),
   );
+  recordKey(publicKeyHash(key.toString()));
   const client = createClient(accountKey, environment);
   // The account exists already; this only looks it up.
   await client.createAccount({ onlyReturnExisting: true });

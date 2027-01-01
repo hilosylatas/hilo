@@ -3,6 +3,7 @@ import { Socket } from "node:net";
 import { Connector } from "../connector/connector.ts";
 import { requestCertificate } from "../front/acme.ts";
 import { createApp } from "../front/app.ts";
+import { CertificateKeys } from "../front/certificate-keys.ts";
 import { Certificates } from "../front/certificates.ts";
 import { readIfExists } from "../front/files.ts";
 import { Front } from "../front/front.ts";
@@ -16,7 +17,7 @@ const LATA_FD = 3;
 
 const config = loadConfigOrExit();
 const { host, relay, environment, dir, claudeCode, languages } = config;
-const { keyPath, certificatePath } = config;
+const { keyPath, certificatePath, certificateKeysPath } = config;
 const log = (message: string) =>
   console.error(`${new Date().toISOString()} hilo: ${message}`);
 
@@ -55,6 +56,18 @@ log("connected to lata");
 
 const app = createApp({ host, files, lata, claudeCode, languages, log });
 const front = new Front(host, app);
+const certificateKeys = new CertificateKeys({
+  path: certificateKeysPath,
+  certificatePath,
+  log,
+});
+try {
+  certificateKeys.start();
+} catch (error) {
+  // The certificate in use still works, and the next request tries again.
+  const reason = error instanceof Error ? error.message : "unknown error";
+  log(`could not list the certificate's key: ${reason}`);
+}
 const certificates = new Certificates({
   path: certificatePath,
   request: (signal) =>
@@ -63,6 +76,7 @@ const certificates = new Certificates({
       dir,
       environment,
       host,
+      recordKey: (hash) => certificateKeys.add(hash),
       answerChallenge: (certificate) => front.answerChallenge(certificate),
     }),
   use: (certificate) => front.useCertificate(certificate),
