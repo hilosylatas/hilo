@@ -2,7 +2,7 @@
 
 ## Choosing what agents can read
 
-`lata` enforces these limits itself, so breaking into the front end doesn't lift them. Set them in `hilo`'s LaunchAgent, which passes them to `lata`. Settings for `lata` elsewhere, such as in an MCP client on your Mac, don't apply here. `lata`'s [Configuration](https://github.com/hilosylatas/lata/blob/main/docs/configuration.md) and [Privacy and security](https://github.com/hilosylatas/lata/blob/main/docs/security.md#remote-access) docs describe them in full.
+`lata` enforces these limits itself, so breaking into the front end doesn't lift them. Set them in `hilo`'s LaunchAgent, which passes them to `lata`. Settings for `lata` elsewhere, such as in an MCP client on your Mac, don't apply here. `lata`'s [Configuration](https://github.com/hilosylatas/lata/blob/main/docs/configuration.md) and [Privacy and security](https://github.com/hilosylatas/lata/blob/main/docs/privacy-and-security.md#remote-access) docs describe them in full.
 
 - **Chats:** `LATA_ALLOW_CHATS` is required: a list, or `all`. `LATA_DENY_CHATS` hides specific chats.
 - **Unknown senders** are always withheld. Agents see the arrival of a message, but not the message itself.
@@ -12,7 +12,7 @@
 
 ## Allowing agents to send messages
 
-Agents cannot send messages through hilo unless you set `LATA_SEND` to `on` in `hilo`'s LaunchAgent. This lets **every** connected agent send, including ones you connected earlier only to read. Check them first with `npm run access -- list`. Read [how to turn it on](https://github.com/hilosylatas/lata/blob/main/docs/configuration.md#let-cloud-agents-send) and review [remote access risks](https://github.com/hilosylatas/lata/blob/main/docs/security.md#remote-access).
+Agents cannot send messages through hilo unless you set `LATA_SEND` to `on` in `hilo`'s LaunchAgent. This lets **every** connected agent send, including ones you connected earlier only to read. Check them first with `npm run access -- list`. Read [how to turn it on](https://github.com/hilosylatas/lata/blob/main/docs/configuration.md#let-cloud-agents-send) and review [remote access risks](https://github.com/hilosylatas/lata/blob/main/docs/privacy-and-security.md#remote-access).
 
 lata requires approval before sending a message except in the following circumstances:
 1. When you have explicitly allowed every recipient, with `npm run recipients -- allow` in the `lata` folder. `LATA_ALLOW_CHATS` does not do this: it only limits which chats agents can read and reply to

@@ -1,4 +1,4 @@
-# Security
+# Privacy and security
 
 ## What the relay can see
 
