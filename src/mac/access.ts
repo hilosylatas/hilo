@@ -111,7 +111,7 @@ function warnOfCertificates(): void {
   const isOpen = watch.certificates.some(
     (each) =>
       each.notAfter >= Date.now() &&
-      judge(each, since, decisions) === "unexpected",
+      judge(each, host, since, decisions) === "unexpected",
   );
   if (!isOpen) return;
   console.log(`

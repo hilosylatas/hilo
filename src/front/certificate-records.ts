@@ -135,11 +135,12 @@ export function coveredBy({ reset }: Decisions) {
 export const isLost = ({ lost }: Watch, { reset }: Decisions): boolean =>
   lost !== null && lost !== reset?.lost;
 
-/** "before" is from before hilo kept a list of its keys, so it may be its own. */
+/** "before" is probably hilo's own, from before it kept a list of its keys. */
 export type Verdict = "accepted" | "before" | "unexpected";
 
 export function judge(
-  { hash, notBefore, notAfter }: FoundCertificate,
+  { hash, notBefore, notAfter, names }: FoundCertificate,
+  host: string,
   since: number,
   { accepted }: Decisions,
 ): Verdict {
@@ -147,7 +148,11 @@ export function judge(
     (each) => each.hash === hash && notAfter <= each.until,
   );
   if (isAccepted) return "accepted";
-  return notBefore < since - BACKDATED_MS ? "before" : "unexpected";
+  // hilo never requests a wildcard or a second name, so others aren't its own.
+  const isOnlyForHost = names.length === 1 && names[0] === host;
+  return isOnlyForHost && notBefore < since - BACKDATED_MS
+    ? "before"
+    : "unexpected";
 }
 
 /** Otherwise, finding nothing doesn't mean that there is nothing now. */

@@ -9,6 +9,7 @@ const TIMEOUT_MS = 60_000;
 const MAX_PAGES = 20;
 const MAX_CERTIFICATES = 1000;
 const MAX_PAGE_BYTES = 4 * 1024 * 1024;
+/** More than one, because judge must see that there are others. */
 const MAX_NAMES = 5;
 const MAX_TEXT_LENGTH = 253;
 
@@ -61,7 +62,7 @@ const issuanceSchema = z
       .toLowerCase(),
     not_before: time,
     not_after: time,
-    // Only for the user to read, so the check works without them.
+    // The check works without these. Without names, it assumes the worst.
     dns_names: z.array(text).catch([]),
     issuer: z
       .object({ friendly_name: text })

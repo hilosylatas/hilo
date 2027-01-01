@@ -95,6 +95,6 @@ Requirements:
    npm run certificates
    ```
 
-   `hilo` [looks in the public logs](privacy-and-security.md#checking-for-other-certificates) for certificates that your Mac didn't request, once it has started with `HILO_ACME=production`. Also run this after upgrading from a version that didn't check. It lists certificates from before `hilo` kept a list of its keys, which it doesn't warn about.
+   `hilo` [looks in the public logs](privacy-and-security.md#checking-for-other-certificates) for certificates that your Mac didn't request, once it has started with `HILO_ACME=production`. Also run this after upgrading from a version that didn't check. It also lists certificates for exactly your hostname from before `hilo` kept a list of its keys. `hilo` doesn't warn about those, because they are probably its own.
 
 Next, [connect an agent](connect-agents.md).
