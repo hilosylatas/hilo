@@ -4,6 +4,8 @@ import { Connector } from "../connector/connector.ts";
 import { requestCertificate } from "../front/acme.ts";
 import { createApp } from "../front/app.ts";
 import { CertificateKeys } from "../front/certificate-keys.ts";
+import { searchCertificateLog } from "../front/certificate-log.ts";
+import { CertificateWatch } from "../front/certificate-watch.ts";
 import { Certificates } from "../front/certificates.ts";
 import { readIfExists } from "../front/files.ts";
 import { Front } from "../front/front.ts";
@@ -17,7 +19,7 @@ const LATA_FD = 3;
 
 const config = loadConfigOrExit();
 const { host, relay, environment, dir, claudeCode, languages } = config;
-const { keyPath, certificatePath, certificateKeysPath } = config;
+const { keyPath, certificatePaths, sslmateKeyPath } = config;
 const log = (message: string) =>
   console.error(`${new Date().toISOString()} hilo: ${message}`);
 
@@ -57,19 +59,20 @@ log("connected to lata");
 const app = createApp({ host, files, lata, claudeCode, languages, log });
 const front = new Front(host, app);
 const certificateKeys = new CertificateKeys({
-  path: certificateKeysPath,
-  certificatePath,
+  path: certificatePaths.keys,
+  certificatePath: certificatePaths.certificate,
+  watchPath: certificatePaths.watch,
   log,
 });
 try {
-  certificateKeys.start();
+  certificateKeys.read();
 } catch (error) {
   // The certificate in use still works, and the next request tries again.
   const reason = error instanceof Error ? error.message : "unknown error";
   log(`could not list the certificate's key: ${reason}`);
 }
 const certificates = new Certificates({
-  path: certificatePath,
+  path: certificatePaths.certificate,
   request: (signal) =>
     requestCertificate({
       signal,
@@ -82,6 +85,21 @@ const certificates = new Certificates({
   use: (certificate) => front.useCertificate(certificate),
   log,
 });
+
+const watch = new CertificateWatch({
+  watchPath: certificatePaths.watch,
+  acceptedPath: certificatePaths.accepted,
+  keys: certificateKeys,
+  search: (signal) =>
+    searchCertificateLog({
+      host,
+      key: readIfExists(sslmateKeyPath)?.trim(),
+      signal,
+    }),
+  log,
+});
+// Staging certificates aren't trusted, so nobody could use one to intercept.
+if (environment === "production") watch.start();
 
 // The certificate check arrives through the relay, so connect before asking.
 let started = false;
@@ -101,6 +119,7 @@ connector.start();
 
 function stop(): void {
   certificates.stop();
+  watch.stop();
   connector.stop();
   // A certificate request can't be interrupted, so don't wait for it.
   process.exit();

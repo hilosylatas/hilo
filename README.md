@@ -28,7 +28,7 @@ flowchart LR
 
 If you [approve texts from your phone](docs/privacy-and-security.md#approving-texts-from-a-phone), `hilo` carries the encrypted request to your phone and your answer back. It can't read the request or approve it. The page that shows it is hosted separately, by default at https://e.hilosylatas.dev/.
 
-**The relay lacks the keys to read your messages.** They are decrypted only by the front end on your Mac, and by the agents you connect. The relay still sees metadata (IP addresses, hostnames, timing and traffic sizes). Whoever controls the host DNS could obtain another certificate and intercept traffic, though that would appear in public certificate logs. Using your own domain keeps that control with you.
+**The relay lacks the keys to read your messages.** They are decrypted only by the front end on your Mac, and by the agents you connect. The relay still sees metadata (IP addresses, hostnames, timing and traffic sizes). Whoever controls the host DNS could obtain another certificate and intercept traffic, though that would appear in public certificate logs, which `hilo` [checks](docs/privacy-and-security.md#checking-for-other-certificates). Using your own domain keeps that control with you.
 
 **`hilo` does not protect you from other programs on your Mac.** Any program running as you could [use Node's folder access](docs/privacy-and-security.md#other-programs-on-your-mac) to read your messages and contacts, and (if you grant permission) to send texts.
 

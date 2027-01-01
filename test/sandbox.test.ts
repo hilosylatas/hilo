@@ -84,7 +84,7 @@ test("the sandbox allows what hilo needs", options, async (t) => {
       fs.rmSync(dir + "/a/b");
     });
     result.load = await attempt(async () => {
-      for (const file of ["front/app", "front/lata", "front/acme", "front/front", "connector/connector", "mac/config"])
+      for (const file of ["front/app", "front/lata", "front/acme", "front/certificate-watch", "front/certificate-log", "front/front", "connector/connector", "mac/config"])
         await import(root + "/src/" + file + ".ts");
     });
     // Nothing listens there, but being refused means the sandbox let it try.

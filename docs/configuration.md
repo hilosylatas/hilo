@@ -22,6 +22,17 @@ There is also an hourly limit on messages that can be sent (`LATA_SEND_PER_HOUR`
 
 To turn sending off, remove `LATA_SEND` from `hilo`'s LaunchAgent and [load it again](setup.md). `lata` then cancels messages that cloud agents asked for and that haven't been sent. Agents on your Mac have their own `LATA_SEND` setting.
 
+## Searching the certificate logs
+
+`hilo` [checks the public certificate logs](privacy-and-security.md#checking-for-other-certificates) with SSLMate's Certificate Search API. SSLMate allows a limited number of searches without an account, for personal or evaluation purposes. For other use, or if it refuses your searches, get an API key for its [Certificate Search API](https://sslmate.com/pricing/ct_search_api). That is separate from Cert Spotter, its monitoring service.
+
+```sh
+npm run certificates -- key          # asks for the key, and saves it
+npm run certificates -- key remove
+```
+
+`hilo` uses a new key from the next check on, without a restart. If SSLMate refuses the key, `hilo` doesn't search without it, and `npm run certificates` says so.
+
 ## Settings
 
 | Variable (Mac) | Purpose |
@@ -33,6 +44,6 @@ To turn sending off, remove `LATA_SEND` from `hilo`'s LaunchAgent and [load it a
 | `HILO_LATA` | Your clone of lata |
 | `LATA_LANGUAGE` | The language of hilo's [sign-in pages](connect-agents.md) and of lata. Default is your Mac's |
 | Other `LATA_*` | Passed to lata only. See [what agents can read](#choosing-what-agents-can-read) |
-| `HILO_DIR` | Where keys, passkeys and the access you granted to agents are stored. Default `~/Library/Application Support/hilo` |
+| `HILO_DIR` | Where keys, certificate records, passkeys and the access you granted to agents are stored. Default `~/Library/Application Support/hilo` |
 
 The relay's variables are in `fly.toml`, plus the `HILO_ROUTES` secret. The protocol is in [protocol.md](protocol.md).

@@ -89,4 +89,12 @@ Requirements:
 
    To stop it, or before loading an edited copy, run `launchctl bootout gui/$(id -u)/com.hilosylatas.hilo`. Upgrading Node can end its folder access. If the log then says so, remove Node from the list and add it again.
 
+## 8. Check for other certificates:
+
+   ```sh
+   npm run certificates
+   ```
+
+   `hilo` [looks in the public logs](privacy-and-security.md#checking-for-other-certificates) for certificates that your Mac didn't request, once it has started with `HILO_ACME=production`. Also run this after upgrading from a version that didn't check. It lists certificates from before `hilo` kept a list of its keys, which it doesn't warn about.
+
 Next, [connect an agent](connect-agents.md).

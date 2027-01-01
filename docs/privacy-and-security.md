@@ -4,7 +4,41 @@
 
 The relay forwards encrypted connections and lacks the key to decrypt them. It still sees some metadata (IP addresses, hostnames, timing and traffic sizes).
 
-The owner of the host DNS could obtain another certificate and intercept traffic (though you could monitor public certificate logs). Using your own domain keeps that control with you.
+The owner of the host DNS could obtain another certificate and intercept traffic. Using your own domain keeps that control with you, and `hilo` [checks the public certificate logs](#checking-for-other-certificates) for such a certificate.
+
+## Checking for other certificates
+
+Certificate authorities publish the certificates they issue in public logs. `hilo` keeps a list of the keys that it requested certificates with. Every 6 hours, it searches the logs for certificates that work for your hostname, and compares their keys with that list. It writes any other to its log. To see what it found, run this in the `hilo` folder, [with its settings](connect-agents.md):
+
+```sh
+npm run certificates
+```
+
+The check has limits:
+
+- It warns you after a certificate is issued. It doesn't prevent one, and it can take a while for one to appear in the logs. [CAA records](setup.md) limit who can get one, but not for someone who controls your DNS
+- It finds only certificates that haven't expired. Some last only a day, and can take hours to appear in the logs. If `hilo` can't check for more than 12 hours, for example because the Mac is off, one could come and go unseen. `npm run certificates` shows such gaps, and says so if the last check was over 12 hours ago
+- Someone who broke into the front end could hide a certificate. They could already read the decrypted traffic
+- It checks only with `HILO_ACME=production`, because browsers and agents don't trust staging certificates
+
+`hilo` searches with [SSLMate's Certificate Search API](https://sslmate.com/ct_search_api/), which therefore sees your hostname and your Mac's IP address. The hostname is already in the public logs. You can [use your own API key](configuration.md#searching-the-certificate-logs).
+
+### If you find a certificate you don't recognize
+
+It could be harmless. Your DNS provider may have issued one (for example, with Cloudflare's Universal SSL), or you may have requested one yourself, such as by running `hilo` on another Mac. If you recognize it, run `npm run certificates -- accept` with its key hash.
+
+Otherwise, assume that someone can intercept the connections to your Mac:
+
+1. Cut off access: run `npm run access -- reset` in the `hilo` folder, and `npm run outbox -- stop` in the `lata` folder
+2. Secure your accounts with your DNS provider and domain registrar, and check the DNS records, including the CAA records
+3. Ask the certificate's issuer to revoke it
+4. Replace the client secrets, because agents send them over the same connection: Claude's with `npm run setup -- --new-secret`, and other agents' by [removing and adding them](connect-agents.md)
+5. [Add a passkey](setup.md#6-add-a-passkey) and connect your agents again
+
+Don't accept the certificate. `npm run certificates` goes on listing it as a threat until it expires, even if it was revoked, because not every program checks for that. After it expires:
+
+- If your DNS was secure before you connected your agents again, run `npm run certificates -- dismiss` with its key hash
+- If you aren't sure, someone may have intercepted the new access too. Repeat steps 1, 4 and 5. Resetting access then also clears the expired certificate
 
 ## The sandbox
 
@@ -25,8 +59,11 @@ A rogue program on your computer could also change `hilo`'s data folder. If you 
 4. Restart your MCP clients
 5. Run `npm run phone -- remove`, even if you never connected a phone
 6. Delete `hilo`'s LaunchAgent, and [create it again from the example](setup.md).
-7. Delete `hilo`'s folder (`HILO_DIR`), and set up again with new keys
-8. Then connect your phone again and restore other settings
+7. Look for certificates before you delete the records of them in the next step, because `hilo` can't tell afterwards which ones it requested:
+   - Run `npm run certificates`, and ask the issuers to revoke any that you don't recognize
+   - [Revoke](https://letsencrypt.org/docs/revoking/) `hilo`'s own certificates too, because the program could have copied their keys. `npm run certificates` doesn't list those. [SSLMate](https://sslmate.com/ct_search_api/) shows every certificate for your hostname
+8. Delete `hilo`'s folder (`HILO_DIR`), and set up again with new keys. If you had [saved an SSLMate API key](configuration.md#searching-the-certificate-logs), revoke it in your SSLMate account, because deleting the folder doesn't, and save a new one
+9. Then connect your phone again and restore other settings
 
 ## Sending texts
 

@@ -35,7 +35,7 @@
   (path-ancestors (param "ROOT"))
   (path-ancestors (param "DATA")))
 
-; Out to the relay and to Let's Encrypt. A sandbox can limit ports but not
+; Out to the relay, Let's Encrypt and SSLMate. A sandbox can limit ports but not
 ; hostnames, so this also allows any other server on these ports.
 (allow network-outbound
   (literal "/private/var/run/mDNSResponder")
