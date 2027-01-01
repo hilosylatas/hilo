@@ -29,7 +29,7 @@ Standing rules for any coding agent working in this repo. Read `docs/protocol.md
 ## Wording
 
 - What the sign-in pages say is in `src/front/locales/`, as whole sentences with `{{placeholders}}`. Never put a sentence together from pieces. A key is the file that uses it, then a name: `t("pages.approve")` in `pages.ts`. Use `sentence()` for a value that needs its own element.
-- Give each key a note in `notes.json`, and follow [lata's glossary](https://github.com/hilosylatas/lata/blob/main/docs/glossary.md).
+- Give each key a note in `notes.json`, and follow the [glossary](https://github.com/hilosylatas/.github/blob/main/docs/glossary.md).
 - The language is the one that lata uses: `LATA_LANGUAGE`, or else the Mac's, never the browser's. To the user, these pages, lata's questions and etiqueta are one thing. The server translates everything. The page's script has no wording of its own.
 - A `TextError` has a key for the pages, and the same message in English for everything else. Answers to agents, logs and the terminal stay in English.
 - The language must never change what gets signed, or who is allowed in.
