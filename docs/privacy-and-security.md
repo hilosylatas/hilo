@@ -16,6 +16,7 @@ npm run certificates
 
 The check has limits:
 
+- It doesn't warn about a certificate for exactly your hostname from before `hilo` kept a list of its keys, because that is probably its own. `npm run certificates` lists those separately, so check that you recognize their dates and issuer
 - It warns you after a certificate is issued. It doesn't prevent one, and it can take a while for one to appear in the logs. [CAA records](setup.md) limit who can get one, but not for someone who controls your DNS
 - It finds only certificates that haven't expired. Some last only a day, and can take hours to appear in the logs. If `hilo` can't check for more than 12 hours, for example because the Mac is off, one could come and go unseen. `npm run certificates` shows such gaps, and says so if the last check was over 12 hours ago
 - Someone who broke into the front end could hide a certificate. They could already read the decrypted traffic

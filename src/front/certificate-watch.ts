@@ -28,6 +28,7 @@ const MAX_GAPS = 20;
 const MAX_KEPT = 2000;
 
 export type CertificateWatchOptions = {
+  host: string;
   watchPath: string;
   acceptedPath: string;
   keys: Pick<CertificateKeys, "read" | "markChecked">;
@@ -134,7 +135,7 @@ export class CertificateWatch {
    * results to save. Saving can fail, so it must come after this.
    */
   #examine(logged: LoggedCertificate[]) {
-    const { keys, acceptedPath, log } = this.#options;
+    const { host, keys, acceptedPath, log } = this.#options;
     // After the search, because hilo may have requested one of them during it.
     const { since, keys: own } = keys.read();
     const hashes = new Set(own.map(({ hash }) => hash));
@@ -143,23 +144,41 @@ export class CertificateWatch {
     const now = this.#now();
     const watch = this.#read();
 
+    const isUnexpected = (each: FoundCertificate) =>
+      judge(each, host, since, decisions) === "unexpected";
+    // An answer without names counts as unexpected, but only until a later search
+    // has them. Otherwise, one bad answer would cause a lasting false alarm.
+    const named = new Set(
+      logged
+        .filter(({ names }) => names.length > 0)
+        .map((each) => `${identify(each)} ${each.notBefore}`),
+    );
+    const saved = watch.certificates.filter(
+      (each) =>
+        each.names.length > 0 ||
+        !named.has(`${identify(each)} ${each.notBefore}`),
+    );
     // The latest first, which a limit would keep.
     const found = new Map<string, FoundCertificate>();
-    for (const each of [...logged, ...watch.certificates]) {
+    for (const each of [...logged, ...saved]) {
       const name = identify(each);
-      if (!found.has(name)) found.set(name, each);
+      const other = found.get(name);
+      // One that looks like hilo's own must not hide one that doesn't.
+      if (!other || (isUnexpected(each) && !isUnexpected(other))) {
+        found.set(name, each);
+      }
     }
     const isKept = (each: FoundCertificate) => {
       if (hashes.has(each.hash)) return false;
       if (now <= each.notAfter) return true;
       // Waiting until it expires must not make it look as if all was well.
-      return judge(each, since, decisions) === "unexpected" && !isCovered(each);
+      return isUnexpected(each) && !isCovered(each);
     };
     const kept = [...found.values()].filter(isKept);
     const certificates = kept.slice(0, MAX_KEPT);
 
     for (const each of certificates) {
-      if (judge(each, since, decisions) !== "unexpected") continue;
+      if (!isUnexpected(each)) continue;
       const name = identify(each);
       if (this.#logged.has(name)) continue;
       this.#logged.add(name);

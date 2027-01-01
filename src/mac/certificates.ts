@@ -121,7 +121,7 @@ function list(): void {
   const withVerdict = (verdict: Verdict, isValid = true) =>
     certificates.filter(
       (each) =>
-        judge(each, since, decisions) === verdict &&
+        judge(each, host, since, decisions) === verdict &&
         isExpired(each) !== isValid,
     );
   const unexpected = withVerdict("unexpected");

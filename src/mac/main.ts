@@ -87,6 +87,7 @@ const certificates = new Certificates({
 });
 
 const watch = new CertificateWatch({
+  host,
   watchPath: certificatePaths.watch,
   acceptedPath: certificatePaths.accepted,
   keys: certificateKeys,

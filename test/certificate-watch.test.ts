@@ -74,6 +74,7 @@ function setUp(t: TestContext) {
   };
   const create = () =>
     new CertificateWatch({
+      host: HOST,
       watchPath,
       acceptedPath,
       keys,
@@ -88,7 +89,7 @@ function setUp(t: TestContext) {
   const verdicts = () =>
     saved().certificates.map((each) => [
       each.issuer,
-      judge(each, keys.read().since, readDecisions(acceptedPath)),
+      judge(each, HOST, keys.read().since, readDecisions(acceptedPath)),
     ]);
   /** As if run in a terminal, with only the settings that it always needs. */
   const command = (name: string, args: string[] = [], env: object = {}) =>
@@ -153,6 +154,42 @@ test("a certificate that may be backdated isn't taken for an earlier one", async
     ["1", "unexpected"],
     ["2", "before"],
   ]);
+});
+
+test("an earlier certificate is hilo's own only if it is for exactly its hostname", async (t) => {
+  const { watch, service, clock, verdicts, logs, command } = setUp(t);
+  // The commands go by the real time.
+  clock.now = Date.now();
+  const earlier = (issuer: string, hash: string, names: string[]) => ({
+    ...certificate(issuer, hash.repeat(64), NOW - 3 * DAY_MS),
+    notAfter: clock.now + DAY_MS,
+    names,
+  });
+  const exact = earlier("exact", "1", [HOST]);
+  const others = [
+    earlier("wildcard", "2", ["*.example.test"]),
+    earlier("extra name", "3", [HOST, "example.test"]),
+    earlier("other name", "4", ["other.example.test"]),
+    earlier("no names", "5", []),
+  ];
+  service.answer = async () => [exact, ...others];
+  await watch.tick();
+  assert.deepEqual(verdicts(), [
+    ["exact", "before"],
+    ...others.map(({ issuer }) => [issuer, "unexpected"]),
+  ]);
+  assert.equal(logs.length, others.length);
+  for (const { hash } of others) {
+    assert.ok(logs.some((line) => line.includes(hash)));
+  }
+
+  const { stdout } = command("certificates");
+  assert.match(stdout, /NOT REQUESTED BY THIS MAC: 4\n/);
+  assert.match(stdout, /From before hilo kept a list of its keys: 1\n/);
+  assert.match(command("access", ["reset"]).stdout, /still valid/);
+  for (const { hash } of others) command("certificates", ["accept", hash]);
+  assert.match(command("certificates").stdout, /No unexpected certificates/);
+  assert.doesNotMatch(command("access", ["reset"]).stdout, /still valid/);
 });
 
 test("a key that is added during the search counts", async (t) => {
@@ -463,6 +500,58 @@ test("the same key and expiry are one certificate, with the latest details", asy
     ["3", "unexpected"],
   ]);
   assert.equal(logs.length, 2);
+});
+
+test("one that looks like hilo's own doesn't hide another with the same key and expiry", async (t) => {
+  const own = certificate("own", THEIRS, NOW - 3 * DAY_MS);
+  const wildcard = { ...own, issuer: "wildcard", names: ["*.example.test"] };
+  const later = { ...own, issuer: "later", notBefore: NOW };
+  for (const other of [wildcard, later]) {
+    // Found together in either order, or by one check after the other.
+    for (const checks of [
+      [[own, other]],
+      [[other, own]],
+      [[own], [other]],
+      [[other], [own]],
+    ]) {
+      const { watch, service, clock, verdicts, logs } = setUp(t);
+      for (const found of checks) {
+        service.answer = async () => found;
+        await watch.tick();
+        clock.now += DAY_MS;
+      }
+      assert.deepEqual(verdicts(), [[other.issuer, "unexpected"]]);
+      assert.equal(logs.length, 1);
+    }
+  }
+});
+
+test("names that were missing once don't cause a lasting false alarm", async (t) => {
+  const earlier = certificate("1", THEIRS, NOW - 3 * DAY_MS);
+  const recent = certificate("1", THEIRS, NOW);
+  const nameless = { ...earlier, names: [] };
+  const wildcard = { ...earlier, names: ["*.example.test"] };
+  const otherStart = { ...earlier, notBefore: NOW - 4 * DAY_MS };
+  for (const [first, next, verdict, names] of [
+    [nameless, [earlier], "before", [HOST]],
+    [nameless, [wildcard], "unexpected", wildcard.names],
+    [{ ...recent, names: [] }, [recent], "unexpected", [HOST]],
+    // These don't say what the names were.
+    [nameless, [], "unexpected", []],
+    [nameless, [otherStart], "unexpected", []],
+    [nameless, [earlier, nameless], "unexpected", []],
+  ] as const) {
+    const { watch, service, clock, verdicts, saved } = setUp(t);
+    service.answer = async () => [{ ...first, names: [...first.names] }];
+    await watch.tick();
+    assert.deepEqual(verdicts(), [["1", "unexpected"]]);
+    service.answer = async () =>
+      next.map((each) => ({ ...each, names: [...each.names] }));
+    clock.now += DAY_MS;
+    await watch.tick();
+    assert.deepEqual(verdicts(), [["1", verdict]]);
+    assert.deepEqual(saved().certificates[0]?.names, names);
+  }
 });
 
 test("accepting covers that certificate, not a later one", async (t) => {
