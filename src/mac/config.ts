@@ -89,5 +89,10 @@ export function loadConfig(env = process.env) {
     claudeCode: parsed.HILO_CLAUDE_CODE === "on",
     keyPath: join(dir, "relay-key"),
     certificatePath: join(dir, parsed.HILO_ACME, `${parsed.HILO_HOST}.json`),
+    certificateKeysPath: join(
+      dir,
+      parsed.HILO_ACME,
+      `${parsed.HILO_HOST}.keys.json`,
+    ),
   };
 }
