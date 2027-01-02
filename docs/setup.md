@@ -97,4 +97,13 @@ Requirements:
 
    `hilo` [looks in the public logs](privacy-and-security.md#checking-for-other-certificates) for certificates that your Mac didn't request, once it has started with `HILO_ACME=production`. Also run this after upgrading from a version that didn't check. It also lists certificates for exactly your hostname from before `hilo` kept a list of its keys. `hilo` doesn't warn about those, because they are probably its own.
 
+## 9. Turn on remote access:
+
+   ```sh
+   export HILO_LATA=/path/to/lata
+   npm run access -- resume
+   ```
+
+   Until then, `lata` refuses every agent that connects through `hilo`. This needs a successful check from the last 12 hours with `HILO_ACME=production`, which `npm run certificates` shows. If it finds a problem, it says what to do. Also run it after changing `HILO_HOST`, or upgrading from a version without this command. To avoid an interruption, update and restart `hilo` first, and run this with the new `lata` before you restart `hilo` again.
+
 Next, [connect an agent](connect-agents.md).

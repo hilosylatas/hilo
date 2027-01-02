@@ -3,7 +3,7 @@ import { CLOCK_SLACK_MS, readSaved, writePrivate } from "./files.ts";
 
 // What hilo found in the certificate logs, and what the user decided about it.
 // The front end writes the first and the commands the second, so that they can't
-// undo each other's changes.
+// undo each other's changes. Only a reset replaces the first, if it was lost.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /**
@@ -60,8 +60,24 @@ const watchSchema = z.object({
    */
   lost: z.number().nullable(),
   certificates: z.array(foundSchema),
+  /** Which ones the user was alerted to, and when. */
+  reported: z
+    .array(
+      foundSchema
+        .pick({ hash: true, notAfter: true })
+        .extend({ at: z.number() }),
+    )
+    .optional(),
 });
 export type Watch = z.infer<typeof watchSchema>;
+
+export const EMPTY_WATCH: Watch = {
+  checked: null,
+  failure: null,
+  gaps: [],
+  lost: null,
+  certificates: [],
+};
 
 const decisionsSchema = z.object({
   /** Each covers certificates for that key, up to that expiry. */
@@ -115,9 +131,14 @@ export function recordReset(
   watchPath: string,
   now = Date.now(),
 ): void {
-  const watch = readWatch(watchPath);
-  const { certificates, lost } =
-    typeof watch === "string" ? { certificates: [], lost: null } : watch;
+  let watch = readWatch(watchPath);
+  if (typeof watch === "string") {
+    // hilo would notice only later that they were lost, and this reset wouldn't
+    // cover that.
+    watch = { ...EMPTY_WATCH, lost: now };
+    writeWatch(watchPath, watch);
+  }
+  const { certificates, lost } = watch;
   const covered = certificates
     .filter(({ notAfter }) => notAfter < now)
     .map(({ hash, notAfter }) => ({ hash, notAfter }));

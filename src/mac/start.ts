@@ -6,6 +6,7 @@ import {
   loadConfigOrExit,
   orExit,
   realDataFolder,
+  settingsFor,
 } from "./config.ts";
 import { userLanguages } from "./language.ts";
 import { sandboxed } from "./sandbox.ts";
@@ -28,24 +29,17 @@ const [command, args] = sandboxed({ dir, relayPort: config.relay.port }, [
   join(import.meta.dirname, "main.ts"),
 ]);
 
-/** Only what each one reads. Others, such as NODE_OPTIONS, could change how it runs. */
-const settings = (prefix: string) =>
-  Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([name]) => name === "HOME" || name.startsWith(prefix),
-    ),
-  );
-
 const lata = spawn(process.execPath, [NO_DEBUGGER, program], {
   cwd: "/",
-  env: settings("LATA_"),
+  // lata gives access only through the hostname whose certificates were checked.
+  env: { ...settingsFor("LATA_"), LATA_REMOTE_HOST: config.host },
   stdio: ["pipe", "pipe", "pipe"],
 });
 const front = spawn(command, args, {
   cwd: "/",
   // It starts in another folder, and must use the path it is allowed.
   env: {
-    ...settings("HILO_"),
+    ...settingsFor("HILO_"),
     HILO_DIR: dir,
     // The sandbox keeps it from reading the Mac's settings.
     HILO_LANGUAGES: userLanguages().join(),

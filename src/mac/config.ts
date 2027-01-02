@@ -60,17 +60,29 @@ export function realDataFolder(dir: string): string {
   return realpathSync(dir);
 }
 
-/** Finds the program that serves lata's tools to hilo, in a clone of lata. */
-export function lataProgram(folder: string): string {
+/**
+ * Finds a program in a clone of lata. Without a name, the one that serves lata's
+ * tools to hilo.
+ */
+export function lataProgram(folder: string, name = "remote.ts"): string {
   if (!folder) throw new Error("Set HILO_LATA to your clone of lata.");
-  const program = resolve(folder, "src", "remote.ts");
+  const program = resolve(folder, "src", name);
   if (!existsSync(program)) {
-    throw new Error(
-      "HILO_LATA must be a clone of lata that has src/remote.ts.",
-    );
+    throw new Error(`HILO_LATA must be a clone of lata that has src/${name}.`);
   }
   return program;
 }
+
+/**
+ * The settings for one program. Others, such as NODE_OPTIONS, could change how it
+ * runs.
+ */
+export const settingsFor = (prefix: string) =>
+  Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => name === "HOME" || name.startsWith(prefix),
+    ),
+  );
 
 function certificatePaths(dir: string, environment: string, host: string) {
   const path = (end: string) => join(dir, environment, `${host}${end}`);
@@ -83,6 +95,8 @@ function certificatePaths(dir: string, environment: string, host: string) {
     accepted: path(".accepted.json"),
   };
 }
+
+export type CertificatePaths = ReturnType<typeof certificatePaths>;
 
 export function loadConfig(env = process.env) {
   const result = schema.safeParse(env);
@@ -103,6 +117,7 @@ export function loadConfig(env = process.env) {
     certificatePaths: certificatePaths(dir, parsed.HILO_ACME, parsed.HILO_HOST),
     /** Only production certificates are in the public logs. */
     productionPaths: certificatePaths(dir, "production", parsed.HILO_HOST),
+    stagingPaths: certificatePaths(dir, "staging", parsed.HILO_HOST),
     sslmateKeyPath: join(dir, "sslmate-key"),
   };
 }

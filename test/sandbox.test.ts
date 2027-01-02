@@ -157,6 +157,8 @@ async function startAll(t: TestContext, extra = "") {
     HILO_DIR: join(dir, "data"),
     HILO_LATA: lataFolder(t, extra),
     LATA_TEST: "for lata only",
+    // start.ts must replace this with the hostname that hilo serves.
+    LATA_REMOTE_HOST: "other.example.test",
     NODE_OPTIONS: "--no-warnings",
   };
   writePrivate(join(env.HILO_DIR, "relay-key"), "key");
@@ -192,9 +194,11 @@ function isRunning(pid: number): boolean {
 test("each part gets only its own settings", options, async (t) => {
   const { log } = await startAll(
     t,
-    "console.error('settings', Object.keys(process.env).sort().join());",
+    `console.error('settings', Object.keys(process.env).sort().join());
+     console.error('host', process.env.LATA_REMOTE_HOST);`,
   );
-  assert.match(log(), /settings HOME,LATA_TEST(,__CF\w+)?\n/);
+  assert.match(log(), /settings HOME,LATA_REMOTE_HOST,LATA_TEST(,__CF\w+)?\n/);
+  assert.match(log(), /host mac\.example\.test\n/);
 });
 
 test("when any part stops, so do the others", options, async (t) => {
