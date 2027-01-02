@@ -26,6 +26,7 @@ import {
   type Watch,
 } from "../src/front/certificate-records.ts";
 import { CertificateWatch } from "../src/front/certificate-watch.ts";
+import { LataError, RefusedError } from "../src/front/lata.ts";
 import { HOST } from "./helpers.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -72,8 +73,13 @@ function setUp(t: TestContext) {
     searches: 0,
     answer: async (): Promise<LoggedCertificate[]> => [],
   };
+  const lata = { alerts: 0, answer: async () => true };
   const create = () =>
     new CertificateWatch({
+      alert: () => {
+        lata.alerts += 1;
+        return lata.answer();
+      },
       host: HOST,
       watchPath,
       acceptedPath,
@@ -115,6 +121,7 @@ function setUp(t: TestContext) {
     clock,
     logs,
     service,
+    lata,
     create,
     watch: create(),
     saved,
@@ -598,6 +605,33 @@ test("says when earlier results were lost, until a reset", async (t) => {
   assert.equal(saved().lost, null);
 });
 
+test("results that couldn't be saved don't undo a reset", async (t) => {
+  const { watch, clock, saved, watchPath, acceptedPath } = setUp(t);
+  await watch.tick();
+  const fail = async () => {
+    writeFileSync(watchPath, "damaged");
+    clock.now += DAY_MS;
+    chmodSync(dirname(watchPath), 0o500);
+    try {
+      await watch.tick();
+    } finally {
+      chmodSync(dirname(watchPath), 0o700);
+    }
+  };
+  await fail();
+  clock.now += HOUR_MS;
+  recordReset(acceptedPath, watchPath, clock.now);
+  clock.now += DAY_MS;
+  await watch.tick();
+  assert.equal(saved().lost, null);
+  // Without a reset, it stays known.
+  await fail();
+  const lost = clock.now;
+  clock.now += DAY_MS;
+  await watch.tick();
+  assert.equal(saved().lost, lost);
+});
+
 test("after losing the list of keys, an earlier certificate is unexpected", async (t) => {
   const { watch, service, clock, verdicts, keysPath } = setUp(t);
   service.answer = async () => [certificate("1", THEIRS, NOW - 3 * DAY_MS)];
@@ -607,6 +641,146 @@ test("after losing the list of keys, an earlier certificate is unexpected", asyn
   clock.now += DAY_MS;
   await watch.tick();
   assert.deepEqual(verdicts(), [["1", "unexpected"]]);
+});
+
+test("alerts once to what it finds, and then once a day while it is valid", async (t) => {
+  const { watch, create, service, lata, clock, acceptedPath, saved } = setUp(t);
+  service.answer = async () => [certificate("own", OURS)];
+  await watch.tick();
+  assert.equal(lata.alerts, 0);
+  const next = async (alerts: number, by = watch) => {
+    lata.alerts = 0;
+    clock.now += 6 * HOUR_MS;
+    await by.tick();
+    assert.equal(lata.alerts, alerts);
+  };
+  const first = certificate("1", THEIRS);
+  const second = certificate("2", "c".repeat(64));
+  const third = certificate("3", "d".repeat(64));
+  service.answer = async () => [first, second];
+  await next(1);
+  await next(0);
+  await next(0, create());
+  // One that is new doesn't wait, also after the others were accepted.
+  accept(acceptedPath, [first, second]);
+  service.answer = async () => [first, second, third];
+  await next(1);
+  for (const alerts of [0, 0, 0, 1, 0]) await next(alerts);
+  // Expired, but not dealt with.
+  service.answer = async () => [];
+  clock.now += 100 * DAY_MS;
+  await next(0);
+  assert.equal(saved().certificates.length, 1);
+});
+
+test("tries an alert again if it didn't go out", async (t) => {
+  const { watch, service, lata, clock, logs, saved } = setUp(t);
+  service.answer = async () => [certificate("1", THEIRS)];
+  const answers = [
+    async () => false,
+    async () => {
+      throw new RefusedError("lata refused the request.");
+    },
+    async () => true,
+    async () => true,
+  ];
+  for (const answer of answers) {
+    lata.answer = answer;
+    await watch.tick();
+    clock.now += 6 * HOUR_MS;
+  }
+  assert.equal(lata.alerts, 3);
+  assert.ok(logs.some((line) => /could not alert.*Update lata/.test(line)));
+  assert.equal(saved().failure, null);
+});
+
+test("alerts even if the search failed or nothing can be saved", async (t) => {
+  const { watch, service, lata, clock, watchPath, saved } = setUp(t);
+  service.answer = async () => {
+    const error = new SearchError("limited");
+    error.partial = [certificate("1", THEIRS)];
+    throw error;
+  };
+  const folder = dirname(watchPath);
+  chmodSync(folder, 0o500);
+  try {
+    await watch.tick();
+  } finally {
+    chmodSync(folder, 0o700);
+  }
+  assert.equal(lata.alerts, 1);
+  // hilo still knows that, though it couldn't save it.
+  clock.now += HOUR_MS;
+  await watch.tick();
+  clock.now += HOUR_MS;
+  await watch.tick();
+  assert.equal(lata.alerts, 1);
+  assert.equal(saved().reported?.length, 1);
+});
+
+test("saves what it found before it waits for lata", async (t) => {
+  const { watch, create, service, lata, clock, saved } = setUp(t);
+  service.answer = async () => [certificate("1", THEIRS)];
+  lata.answer = async () => {
+    assert.equal(saved().certificates.length, 1);
+    // As if hilo stopped now.
+    return new Promise(() => {});
+  };
+  void watch.tick();
+  await new Promise(setImmediate);
+  assert.equal(lata.alerts, 1);
+  // It is alerted as soon as hilo starts again, without another search.
+  lata.answer = async () => true;
+  clock.now += 60_000;
+  await create().tick();
+  await create().tick();
+  assert.equal(lata.alerts, 2);
+  assert.equal(service.searches, 1);
+});
+
+test("an alert that didn't reach lata is tried again within minutes", async (t) => {
+  const { watch, service, lata, clock, logs, acceptedPath } = setUp(t);
+  service.answer = async () => [certificate("1", THEIRS)];
+  const next = async () => {
+    clock.now += 60_000;
+    await watch.tick();
+    return lata.alerts;
+  };
+  lata.answer = async () => {
+    throw new LataError("lata is busy. Try again.");
+  };
+  await watch.tick();
+  assert.equal(await next(), 2);
+  assert.equal(await next(), 3);
+  assert.equal(logs.filter((line) => /could not alert/.test(line)).length, 1);
+  lata.answer = async () => true;
+  assert.equal(await next(), 4);
+  assert.equal(await next(), 4);
+  assert.equal(service.searches, 1);
+  // Not one that the user has dealt with by then.
+  const other = certificate("2", "c".repeat(64));
+  service.answer = async () => [other];
+  lata.answer = async () => {
+    throw new LataError("lata is busy. Try again.");
+  };
+  clock.now += 6 * HOUR_MS;
+  await watch.tick();
+  assert.equal(lata.alerts, 5);
+  accept(acceptedPath, [other]);
+  assert.equal(await next(), 5);
+});
+
+test("reads results from before alerts were saved", async (t) => {
+  const { watch, service, lata, clock, saved, watchPath, logs } = setUp(t);
+  service.answer = async () => [certificate("1", THEIRS)];
+  await watch.tick();
+  const { reported: _, ...older } = saved();
+  writeFileSync(watchPath, JSON.stringify(older));
+  clock.now += 6 * HOUR_MS;
+  await watch.tick();
+  assert.equal(lata.alerts, 2);
+  assert.equal(saved().lost, null);
+  assert.ok(!logs.some((line) => line.includes("lost")));
 });
 
 test("stopping leaves nothing scheduled or saved", async (t) => {
@@ -760,12 +934,16 @@ test("resetting access says so even if the certificate records fail", (t) => {
   assert.match(stderr, /couldn't read.*Before you connect agents again/s);
 });
 
-test("resetting access is recorded only where hilo has checked", (t) => {
-  const { command, acceptedPath, keysPath } = setUp(t);
+test("resetting access is recorded only where hilo has checked", async (t) => {
+  const { command, acceptedPath, keysPath, watch, watchPath } = setUp(t);
+  assert.equal(command("access", ["reset"]).status, 0);
+  assert.equal(readDecisions(acceptedPath).reset, null);
+  await watch.tick();
   assert.equal(command("access", ["reset"]).status, 0);
   assert.notEqual(readDecisions(acceptedPath).reset, null);
   rmSync(acceptedPath);
   rmSync(keysPath);
+  rmSync(watchPath);
   assert.equal(command("access", ["reset"]).status, 0);
   assert.throws(() => execFileSync("cat", [acceptedPath], { stdio: "ignore" }));
 });

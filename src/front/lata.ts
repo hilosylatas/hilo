@@ -5,7 +5,8 @@ const PROTOCOL_VERSION = "2025-11-25";
 const TIMEOUT_MS = 30_000;
 /** A full page of long messages fits many times over. */
 const MAX_LINE_BYTES = 16 * 1024 * 1024;
-const MAX_WAITING = 20;
+/** See tools.ts for who they are for. */
+const MAX_WAITING = 21;
 /**
  * lata stops if it gets more than 256 KB that it hasn't read. This leaves room
  * for the start of the next request to arrive with the end of this one.

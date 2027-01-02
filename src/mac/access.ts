@@ -1,15 +1,16 @@
+import { createInterface } from "node:readline/promises";
 import { readKeyFile } from "../front/certificate-keys.ts";
 import {
   judge,
   readDecisions,
   readWatch,
-  recordReset,
 } from "../front/certificate-records.ts";
-import { readIfExists } from "../front/files.ts";
 import { readGrants } from "../front/grants.ts";
 import { CLAUDE_CODE_ID, CLIENT_ID } from "../front/oauth.ts";
 import { SignInFiles } from "../front/sign-in-files.ts";
 import { loadConfigOrExit } from "./config.ts";
+import { attempt, resetAccess, saveReset } from "./reset.ts";
+import { resume } from "./resume.ts";
 
 const USAGE = `Usage: npm run access -- <command>
 
@@ -20,7 +21,10 @@ const USAGE = `Usage: npm run access -- <command>
   remove-agent <client ID>
            Remove an agent, and revoke its access
   revoke   Revoke the access of every agent
-  reset    Do that, and forget all passkeys too, for example after losing a device`;
+  reset    Do that, and forget all passkeys too, for example after losing a device
+  resume   Turn on the access of agents to lata, after pausing it or the first
+           time. If someone may have intercepted hilo, this first pauses it
+           and does a reset`;
 
 // A damaged file, for example.
 process.on("uncaughtException", (error) => {
@@ -28,7 +32,8 @@ process.on("uncaughtException", (error) => {
   process.exit(1);
 });
 
-const { host, dir, productionPaths } = loadConfigOrExit();
+const config = loadConfigOrExit();
+const { host, dir, productionPaths } = config;
 const files = new SignInFiles(dir, host);
 const date = (time: number) => new Date(time).toLocaleString();
 
@@ -79,28 +84,6 @@ function removeAgent(id = ""): void {
   process.exitCode = 1;
 }
 
-/** Access is reset already, so a failure here must not look like one of that. */
-function updateCertificates(): void {
-  const attempt = (action: () => void, problem: string) => {
-    try {
-      action();
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : "unknown error";
-      console.error(`\n${problem} (${reason})`);
-      process.exitCode = 1;
-    }
-  };
-  attempt(() => {
-    // Without a list of keys, nothing was ever checked.
-    if (readIfExists(productionPaths.keys) === undefined) return;
-    recordReset(productionPaths.accepted, productionPaths.watch);
-  }, "Access is reset, but hilo couldn't save that in its certificate records. npm run certificates may go on listing expired certificates.");
-  attempt(
-    warnOfCertificates,
-    "Access is reset, but hilo couldn't read its certificate records. Someone may be able to intercept new access too. Before you connect agents again, run npm run certificates.",
-  );
-}
-
 /** A reset doesn't help for long if someone can still intercept hilo. */
 function warnOfCertificates(): void {
   const keys = readKeyFile(productionPaths.keys);
@@ -118,6 +101,21 @@ function warnOfCertificates(): void {
 hilo found a certificate that this Mac didn't request, and it is still valid.
 Someone may be able to intercept new access too. Before you connect agents
 again, run npm run certificates.`);
+}
+
+/** A program could answer for the user. This only makes it less easy. */
+async function confirm(): Promise<boolean> {
+  if (!process.stdin.isTTY) {
+    console.log("Run this yourself, in a terminal.");
+    return false;
+  }
+  const input = createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+  const answer = await input.question("Type yes to go on: ");
+  input.close();
+  return answer.trim().toLowerCase() === "yes";
 }
 
 /** lata doesn't know which agent asked for a text, or that its access was revoked. */
@@ -147,11 +145,19 @@ switch (command) {
     );
     break;
   case "reset":
-    files.forgetPasskeys();
-    files.revokeGrants();
+    resetAccess(files);
     // First, because what follows can fail, and this is what matters most.
     console.log(`All access revoked, and all passkeys forgotten. ${QUEUED}`);
-    updateCertificates();
+    saveReset(productionPaths);
+    attempt(
+      warnOfCertificates,
+      "Access is reset, but hilo couldn't read its certificate records. Someone may be able to intercept new access too. Before you connect agents again, run npm run certificates.",
+    );
+    break;
+  case "resume":
+    if (!(await resume({ ...config, files, print: console.log, confirm }))) {
+      process.exitCode = 1;
+    }
     break;
   default:
     console.error(USAGE);

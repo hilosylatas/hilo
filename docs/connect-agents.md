@@ -8,7 +8,7 @@ Run the `npm run access` commands below in the `hilo` folder on your Mac. They n
 export HILO_HOST=mac.example.com HILO_RELAY=YOUR-APP.fly.dev:8443
 ```
 
-If you set `HILO_DIR`, export that too.
+If you set `HILO_DIR`, export that too. `npm run access -- resume` also needs `HILO_LATA`, and the same `LATA_CHAT_DB` as `hilo`, if you set that.
 
 hilo's sign-in pages use the same language as lata: `LATA_LANGUAGE` in `hilo`'s LaunchAgent, or else your Mac's language. They are in English, Spanish, French and Simplified Chinese, and use English for any other language.
 
@@ -62,6 +62,8 @@ npm run access -- list
 npm run access -- revoke   # revokes every agent's access
 npm run access -- reset    # also forgets every passkey, for example after losing a device
 ```
+
+To stop agents for a while without ending their access, run `npm run remote -- pause` in the `lata` folder. It also cancels what they asked to send. To let them go on, run `npm run access -- resume` in the `hilo` folder. It first [looks for certificates](privacy-and-security.md#checking-for-other-certificates) that someone could have used to intercept the connection. If there are any that you haven't accepted, it asks you to reset access, and pauses it first if you haven't. It turns access on only for the hostname in `HILO_HOST`.
 
 If [agents can send](configuration.md#allowing-agents-to-send-messages), changing access doesn't cancel messages already queued to send. To cancel pending messages, run `npm run outbox -- stop` in the `lata` folder.
 

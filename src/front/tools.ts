@@ -8,8 +8,9 @@ import { type Lata, LataError } from "./lata.ts";
 
 /**
  * How many calls can wait for lata at once. A send can take 20 seconds, and lata
- * takes 20 requests in all. The other 8 are for the user's phone, or agents could
- * keep the user from cancelling. See the limits in app.ts.
+ * takes 21 requests in all. Of the others, 8 are for the user's phone, or agents could
+ * keep the user from cancelling. See the limits in app.ts. The last one is for
+ * alerting the user to a certificate.
  */
 const MAX_CALLS = 12;
 

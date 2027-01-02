@@ -138,6 +138,17 @@ test("replaces a damaged list, and trusts nothing from before it", (t) => {
   }
 });
 
+test("starts a list even if the certificate is damaged", (t) => {
+  const { keys, certificatePath, saved, logs } = setUp(t);
+  writeFileSync(certificatePath, "damaged");
+  keys.add(A);
+  assert.deepEqual(
+    saved().keys.map(({ hash }: { hash: string }) => hash),
+    [A],
+  );
+  assert.match(logs.at(-1) ?? "", /certificate is damaged/);
+});
+
 test("a list that went missing after a check was lost", (t) => {
   const { keys, path, watchPath, saved, logs } = setUp(t);
   keys.read();

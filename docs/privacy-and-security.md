@@ -8,7 +8,7 @@ The owner of the host DNS could obtain another certificate and intercept traffic
 
 ## Checking for other certificates
 
-Certificate authorities publish the certificates they issue in public logs. `hilo` keeps a list of the keys that it requested certificates with. Every 6 hours, it searches the logs for certificates that work for your hostname, and compares their keys with that list. It writes any other to its log. To see what it found, run this in the `hilo` folder, [with its settings](connect-agents.md):
+Certificate authorities publish the certificates they issue in public logs. `hilo` keeps a list of the keys that it requested certificates with. Every 6 hours, it searches the logs for certificates that work for your hostname, and compares their keys with that list. It writes any other to its log, and `lata` shows a warning on the Mac, with a button that pauses agents' access. While such a certificate is valid, the warning returns once a day until you accept the certificate. If `hilo` restarts before you answer the warning, it appears again. To see what `hilo` found, run this in the `hilo` folder, [with its settings](connect-agents.md):
 
 ```sh
 npm run certificates
@@ -18,7 +18,7 @@ The check has limits:
 
 - It doesn't warn about a certificate for exactly your hostname from before `hilo` kept a list of its keys, because that is probably its own. `npm run certificates` lists those separately, so check that you recognize their dates and issuer
 - It warns you after a certificate is issued. It doesn't prevent one, and it can take a while for one to appear in the logs. [CAA records](setup.md) limit who can get one, but not for someone who controls your DNS
-- It finds only certificates that haven't expired. Some last only a day, and can take hours to appear in the logs. If `hilo` can't check for more than 12 hours, for example because the Mac is off, one could come and go unseen. `npm run certificates` shows such gaps, and says so if the last check was over 12 hours ago
+- It finds only certificates that haven't expired. Some last only a day, and can take hours to appear in the logs. If `hilo` can't check for more than 12 hours, for example because the Mac is off, one could come and go unseen. `npm run certificates` shows such gaps, and says so if the last check was over 12 hours ago. `npm run access -- resume` mentions the latest gap
 - Someone who broke into the front end could hide a certificate. They could already read the decrypted traffic
 - It checks only with `HILO_ACME=production`, because browsers and agents don't trust staging certificates
 
@@ -30,16 +30,17 @@ It could be harmless. Your DNS provider may have issued one (for example, with C
 
 Otherwise, assume that someone can intercept the connections to your Mac:
 
-1. Cut off access: run `npm run access -- reset` in the `hilo` folder, and `npm run outbox -- stop` in the `lata` folder
+1. Pause access, if you haven't yet: click **Pause access** in the warning, or run `npm run remote -- pause` in the `lata` folder. This also cancels what agents asked to send through `hilo`
 2. Secure your accounts with your DNS provider and domain registrar, and check the DNS records, including the CAA records
 3. Ask the certificate's issuer to revoke it
-4. Replace the client secrets, because agents send them over the same connection: Claude's with `npm run setup -- --new-secret`, and other agents' by [removing and adding them](connect-agents.md)
-5. [Add a passkey](setup.md#6-add-a-passkey) and connect your agents again
+4. Once your DNS is secure, run `npm run access -- resume` in the `hilo` folder. It makes sure that access is paused, ends the access of every agent and forgets all passkeys, because someone could have stolen them, and then turns access on again
+5. Replace the client secrets, because agents send them over the same connection: Claude's with `npm run setup -- --new-secret`, and other agents' by [removing and adding them](connect-agents.md)
+6. [Add a passkey](setup.md#6-add-a-passkey) and connect your agents again
 
 Don't accept the certificate. `npm run certificates` goes on listing it as a threat until it expires, even if it was revoked, because not every program checks for that. After it expires:
 
 - If your DNS was secure before you connected your agents again, run `npm run certificates -- dismiss` with its key hash
-- If you aren't sure, someone may have intercepted the new access too. Repeat steps 1, 4 and 5. Resetting access then also clears the expired certificate
+- If you aren't sure, someone may have intercepted the new access too. Repeat steps 4 to 6. Resetting access then also clears the expired certificate
 
 ## The sandbox
 
@@ -55,7 +56,7 @@ Don't accept the certificate. `npm run certificates` goes on listing it as a thr
 A rogue program on your computer could also change `hilo`'s data folder. If you suspect a break-in, `npm run access -- reset` isn't enough:
 
 1. Stop `hilo` (e.g., `launchctl bootout gui/$(id -u)/com.hilosylatas.hilo`)
-2. In the `lata` folder, run `npm run outbox -- stop` to cancel pending messages
+2. In the `lata` folder, run `npm run outbox -- stop` to cancel pending messages, and `npm run remote -- pause`. Otherwise remote access would still be on once you set up `hilo` again, without a check for other certificates
 3. Check recipient (`npm run recipients -- list`) and sender (`npm run senders -- list`) lists and remove anyone you did not add
 4. Restart your MCP clients
 5. Run `npm run phone -- remove`, even if you never connected a phone

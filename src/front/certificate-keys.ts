@@ -135,13 +135,25 @@ export class CertificateKeys {
     const file: KeyFile = { since, keys: [] };
     if (mayBeChecked) file.first_checked = this.#now();
     const saved = readIfExists(this.#certificatePath);
+    let isReadable = true;
     if (saved !== undefined) {
-      const { cert } = z.object({ cert: z.string() }).parse(JSON.parse(saved));
-      const requested = Date.parse(new X509Certificate(cert).validFrom);
-      file.keys.push({ hash: publicKeyHash(cert), requested });
+      try {
+        const { cert } = z
+          .object({ cert: z.string() })
+          .parse(JSON.parse(saved));
+        const requested = Date.parse(new X509Certificate(cert).validFrom);
+        file.keys.push({ hash: publicKeyHash(cert), requested });
+      } catch {
+        isReadable = false;
+      }
     }
     this.#save(file);
     this.#log(message);
+    if (!isReadable) {
+      this.#log(
+        "the saved certificate is damaged, so its key isn't on the new list, and hilo may warn about it",
+      );
+    }
     return file;
   }
 

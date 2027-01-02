@@ -76,7 +76,7 @@ test("tells a lost reply from a request that was never sent", async () => {
 
 test("limits how many requests wait at once", async () => {
   const { lata, far } = pair();
-  const waiting = Array.from({ length: 20 }, () => lata.request("a"));
+  const waiting = Array.from({ length: 21 }, () => lata.request("a"));
   await assert.rejects(lata.request("a"), /busy/);
   far.write(line({ id: 1, result: {} }));
   await waiting[0];

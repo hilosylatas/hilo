@@ -97,6 +97,11 @@ const watch = new CertificateWatch({
       key: readIfExists(sslmateKeyPath)?.trim(),
       signal,
     }),
+  // Without details, because lata wouldn't trust them.
+  alert: async () => {
+    const reply = await lata.request("certificates/alert");
+    return "alerted" in reply && reply.alerted === true;
+  },
   log,
 });
 // Staging certificates aren't trusted, so nobody could use one to intercept.
